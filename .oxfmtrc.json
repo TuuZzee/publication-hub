@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "ignorePatterns": [
+    "AGENTS.md",
+    "docs/PRD.md",
+    "docs/technical-design.md",
+    "docs/implementation-plan.md",
+    "docs/adr/**",
+    "prompts/M0-PR01-codex.md",
+    "**/next-env.d.ts"
+  ]
+}

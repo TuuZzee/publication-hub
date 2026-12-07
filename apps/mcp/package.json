@@ -1,0 +1,9 @@
+{
+  "name": "@publication-hub/mcp",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc"
+  }
+}
