@@ -4,7 +4,7 @@
 **Updated:** 2026-12-07  
 **Source requirements:** `docs/PRD.md`  
 **Repository:** `publication-hub`  
-**Status:** Ready for M0; implementations, version compatibility and hosting details require verification.
+**Status:** M0 PR-01 is complete. M0 PR-02 adds local persistence and test infrastructure.
 
 ## 1. Accepted architecture decisions
 
@@ -59,11 +59,12 @@ publication-hub/
 │   │   ├── src/lib/api/              # typed REST client and SSR/browser adapters
 │   │   └── src/styles/
 │   ├── api/
+│   │   ├── drizzle/                  # versioned migrations
 │   │   └── src/
 │   │       ├── posts/                # controllers, service, repository
 │   │       ├── auth/                 # sessions, sign-in/out, guards
 │   │       ├── integrations/         # restricted machine credential endpoint
-│   │       ├── database/             # Drizzle schema, migrations, providers
+│   │       ├── database/             # Drizzle schema and connection providers
 │   │       └── common/               # error filter, request IDs, logging
 │   └── mcp/
 │       └── src/                      # stdio server + REST API consumer
@@ -91,7 +92,7 @@ publication-hub/
 Use pnpm version supporting `minimumReleaseAge`; pin **Node LTS and pnpm exact versions after checking compatibility and release dates**. Make the policy explicit at the monorepo root:
 
 ```yaml
-# pnpm-workspace.yaml (planned contents)
+# pnpm-workspace.yaml (release-age policy)
 packages:
   - 'apps/*'
   - 'packages/*'
@@ -136,7 +137,7 @@ Use `express-session` with `connect-pg-simple`, and commit explicit PostgreSQL D
 
 `id` UUID PK; `key_hash` unique; `scope='posts:draft:create'`; created/expiry/revocation timestamps. Create cryptographically strong random tokens via an explicit CLI, print plaintext once, store only a one-way hash, and check revocation and scope on every request. Never log the bearer value.
 
-**Migrations:** Drizzle Kit-generated, reviewed SQL changes applied as a controlled deployment step; no implicit automatic migration on every API startup. Integration tests use a fresh migrated test database.
+**Migrations:** Drizzle Kit-generated, reviewed SQL changes applied as a controlled deployment step; no implicit automatic migration on every API startup. The API connects at startup when `DATABASE_URL` is set. Integration tests use `TEST_DATABASE_URL` to reach a separate loopback-only PostgreSQL instance and create a fresh database per suite.
 
 ## 6. REST API surface
 
@@ -176,7 +177,7 @@ Define `API_ERROR_CODES` / `ApiErrorCode` and the envelope schema in `packages/c
 }
 ```
 
-For input failures only, optionally include `issues: [{"field":"title","code":"REQUIRED"}]`, using known field names and codes, never rejected user input. `requestId` must be generated or validated on ingress, forwarded into logging context and always present in error responses. Do not expose raw `exception.message`, stack traces, SQL, filesystem paths, infrastructure identifiers, session IDs or secrets.
+For `VALIDATION_FAILED`, `error.issues` can contain a nonempty array of strict objects such as `{"field":"title","code":"REQUIRED"}`. Fields are `title`, `slug`, `summary`, `body`, `page`, `limit`, `email`, and `password`. Issue codes are `REQUIRED`, `INVALID_TYPE`, `INVALID_FORMAT`, `TOO_SHORT`, `TOO_LONG`, and `OUT_OF_RANGE`. The contract accepts field names and issue codes only. `requestId` must be generated or validated on ingress, forwarded into logging context and always present in error responses. Do not expose raw `exception.message`, stack traces, SQL, filesystem paths, infrastructure identifiers, session IDs or secrets.
 
 | HTTP | Example code(s) | Use |
 | --- | --- | --- |
@@ -275,7 +276,7 @@ Verified source: https://github.com/TuuZzee/portfolio/blob/main/src/styles/globa
 - Publicly unreadable drafts and newly unpublished posts must return 404 on the **next fresh request**. Browser back/forward history may still show prior client-held data; ensure new network reads never return it.
 - Use structured logs with a request ID, route, method, outcome, duration and redaction. Avoid logging cookies, bearer tokens, passwords or full draft bodies.
 - Expose `/api/health/live` without sensitive internals; readiness checks should be private and include DB connectivity.
-- Environment variables: `DATABASE_URL`, `SESSION_SECRET`, `PUBLIC_BASE_URL`, `API_INTERNAL_ORIGIN` (web server), `PORT`, MCP client API origin/token as needed. Add `.env.example` with dummy labels, not real values.
+- Environment variables: `DATABASE_URL`, local-only `TEST_DATABASE_URL`, `SESSION_SECRET`, `PUBLIC_BASE_URL`, `API_INTERNAL_ORIGIN` (web server), `HOST`, `PORT`, MCP client API origin/token as needed. Add `.env.example` with dummy labels, not real values.
 - Deploy web, API and PostgreSQL on Railway only after a successful local setup and provider verification. The web is public; API/database are private. Deploy migrations explicitly and test rollback/runbook behavior. Choose controlled deployment after CI, rather than automatic release on unreviewed PRs.
 
 Reference: https://docs.railway.com/networking/private-networking

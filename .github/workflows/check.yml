@@ -15,6 +15,7 @@ jobs:
     env:
       NEXT_TELEMETRY_DISABLED: "1"
       TURBO_TELEMETRY_DISABLED: "1"
+      TEST_DATABASE_URL: postgresql://publication_hub_test:publication_hub_test_local@127.0.0.1:54330/publication_hub_test
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -25,3 +26,11 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+      - name: Start and migrate integration database
+        run: |
+          docker compose up -d --wait db-test
+          pnpm db:migrate:test
+      - name: Test PostgreSQL integration
+        run: pnpm test:integration
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e

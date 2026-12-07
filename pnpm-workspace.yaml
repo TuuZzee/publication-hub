@@ -6,3 +6,11 @@ minimumReleaseAge: 4320
 minimumReleaseAgeStrict: true
 minimumReleaseAgeIgnoreMissingTime: false
 trustLockfile: false
+
+overrides:
+  # Drizzle Kit loads TS through tsx, but still declares this retired loader.
+  "drizzle-kit@0.31.11>@esbuild-kit/esm-loader": "-"
+
+allowBuilds:
+  "esbuild@0.25.12": true
+  "esbuild@0.28.2": true

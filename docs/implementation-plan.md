@@ -2,7 +2,7 @@
 
 **Version:** 0.2  
 **Updated:** 2026-12-07  
-**Status:** Planned; no implementation started  
+**Status:** M0 PR-01 complete. M0 PR-02 is the current slice.
 **Repository:** `publication-hub`  
 **References:** `docs/PRD.md`, `docs/technical-design.md`, `docs/adr/`
 
@@ -28,7 +28,7 @@
 
 ## 3. M0 - Foundation and integration risks
 
-### PR-01: Workspace/toolchain bootstrap
+### PR-01: Workspace/toolchain bootstrap (complete)
 
 **Deliver:**
 - Pin compatible stable Node LTS + pnpm after confirming package release ages (>=72 hours).
@@ -39,7 +39,7 @@
 
 **Exit:** Pinned package manager installs with frozen lockfile, every workspace type-checks/builds, baseline test passes, CI equivalent runs locally. The repository can be bootstrapped from a clean checkout.
 
-### PR-02: Local persistence and test harness
+### PR-02: Local persistence and test harness (current)
 
 **Deliver:**
 - Docker Compose PostgreSQL, `.env.example`, documented local commands and non-secret configurations.
@@ -52,7 +52,7 @@
 ### PR-03: Architectural integration spike (must be solved before M1 expands)
 
 **Deliver:**
-- NestJS `GET /api/health/live`, plus a temporary test-only session route or harness to prove cookie behavior.
+- Exercise the existing NestJS `GET /api/health/live` through the rewrite and use a temporary test-only session route or harness to prove cookie behavior.
 - Next.js same-origin rewrite `/api/:path*` -> NestJS `/api/:path*`, no `/v1` and no locale-routing proxy.
 - Test actual request/response: cookie issuance, `Set-Cookie`, persisted follow-up request, logout/expiry response, SSR cookie forwarding.
 - Test HTTP and production-like HTTPS/proxy header rules; reject an invalid-origin state mutation and check error envelope/request ID behavior.
