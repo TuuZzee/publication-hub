@@ -74,8 +74,6 @@ publication-hub/
 │   ├── technical-design.md
 │   ├── implementation-plan.md
 │   └── adr/
-├── prompts/
-│   └── M0-PR01-codex.md
 ├── e2e/                              # Playwright scenarios
 ├── .github/workflows/
 ├── compose.yaml                      # local PostgreSQL only

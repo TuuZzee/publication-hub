@@ -28,9 +28,7 @@
 
 ## 3. M0 - Foundation and integration risks
 
-### PR-01: Workspace/toolchain bootstrap (first Codex prompt)
-
-**Source:** `prompts/M0-PR01-codex.md`.
+### PR-01: Workspace/toolchain bootstrap
 
 **Deliver:**
 - Pin compatible stable Node LTS + pnpm after confirming package release ages (>=72 hours).
