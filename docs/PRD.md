@@ -3,7 +3,7 @@
 **Version:** 0.2 (accepted MVP baseline)  
 **Updated:** 2026-12-07  
 **Repository:** `publication-hub` (planned private repository, to be made public after release)  
-**Status:** Product scope and principal technical constraints agreed; no implementation started.
+**Status:** Product scope and technical constraints agreed. M0 PR-01 is complete. M0 PR-02 adds the local persistence and test foundation.
 
 ## 1. Overview
 
@@ -88,7 +88,7 @@ Exactly one administrator account is provisioned via a secrets-aware CLI. There 
 ### F07 - Shared error contract
 
 - Use a typed list of `ApiErrorCode` values in `packages/contracts`; stable codes are shared between NestJS and the web/MCP clients.
-- Errors have JSON shape `{ "error": { "code": "POST_NOT_FOUND", "message": "Post not found", "requestId": "..." } }` and may contain a safe `issues` array for validation errors.
+- Errors have JSON shape `{ "error": { "code": "POST_NOT_FOUND", "message": "Post not found", "requestId": "..." } }` and For `VALIDATION_FAILED`, `error.issues` may contain a nonempty array of safe field and code pairs.
 - `message` is a sanitized English fallback for diagnostics; clients translate the `code` for end users. No raw stack traces, SQL statements, submitted passwords or internal secrets appear in responses.
 - Unknown/unexpected failures use `INTERNAL_ERROR` with HTTP 500 and a request ID for log correlation. Unsupported/unrecognized client codes fall back to a generic translated message.
 - API status codes are consistent: validation 400, unauthenticated 401, forbidden 403, not found 404, state/slug conflict 409, rate limited 429, unexpected failure 500.

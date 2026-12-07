@@ -4,13 +4,21 @@
   "scripts": {
     "format": "oxfmt .github .",
     "format:check": "oxfmt --check .github .",
-    "lint": "oxlint --deny-warnings apps packages",
-    "typecheck": "turbo run typecheck",
+    "lint": "oxlint --deny-warnings apps packages e2e playwright.config.ts",
+    "typecheck": "tsc --noEmit && turbo run typecheck",
     "test": "turbo run test",
     "build": "turbo run build",
-    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "db:generate": "pnpm --filter @publication-hub/api db:generate",
+    "db:migrate": "pnpm --filter @publication-hub/api db:migrate",
+    "db:migrate:test": "pnpm --filter @publication-hub/api db:migrate:test",
+    "test:integration": "pnpm --filter @publication-hub/api test:integration",
+    "test:e2e": "playwright test",
+    "audit:deps": "pnpm audit"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/node": "26.6.11",
     "oxfmt": "0.81.0",
     "oxlint": "1.96.0",
     "turbo": "2.11.13",

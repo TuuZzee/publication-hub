@@ -1,0 +1,36 @@
+services:
+  db:
+    image: postgres:18.7-bookworm
+    environment:
+      POSTGRES_DB: publication_hub
+      POSTGRES_USER: publication_hub
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-publication_hub_local}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-54329}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U publication_hub -d publication_hub"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  db-test:
+    image: postgres:18.7-bookworm
+    profiles: [test]
+    environment:
+      POSTGRES_DB: publication_hub_test
+      POSTGRES_USER: publication_hub_test
+      POSTGRES_PASSWORD: ${TEST_POSTGRES_PASSWORD:-publication_hub_test_local}
+    ports:
+      - "127.0.0.1:${TEST_POSTGRES_PORT:-54330}:5432"
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U publication_hub_test -d publication_hub_test"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+volumes:
+  postgres-data:

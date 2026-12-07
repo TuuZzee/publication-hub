@@ -20,11 +20,35 @@ export const API_ERROR_CODES = [
 export const ApiErrorCodeSchema = z.enum(API_ERROR_CODES);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
 
+export const ApiValidationIssueSchema = z.strictObject({
+  field: z.enum(["title", "slug", "summary", "body", "page", "limit", "email", "password"]),
+  code: z.enum([
+    "REQUIRED",
+    "INVALID_TYPE",
+    "INVALID_FORMAT",
+    "TOO_SHORT",
+    "TOO_LONG",
+    "OUT_OF_RANGE",
+  ]),
+});
+export type ApiValidationIssue = z.infer<typeof ApiValidationIssueSchema>;
+
+const errorDetails = {
+  message: z.string().trim().min(1),
+  requestId: z.string().trim().min(1),
+};
+
 export const ApiErrorResponseSchema = z.strictObject({
-  error: z.strictObject({
-    code: ApiErrorCodeSchema,
-    message: z.string().trim().min(1),
-    requestId: z.string().trim().min(1),
-  }),
+  error: z.discriminatedUnion("code", [
+    z.strictObject({
+      ...errorDetails,
+      code: z.literal("VALIDATION_FAILED"),
+      issues: z.array(ApiValidationIssueSchema).nonempty().optional(),
+    }),
+    z.strictObject({
+      ...errorDetails,
+      code: ApiErrorCodeSchema.exclude(["VALIDATION_FAILED"]),
+    }),
+  ]),
 });
 export type ApiErrorResponse = z.infer<typeof ApiErrorResponseSchema>;

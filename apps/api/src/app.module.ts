@@ -1,4 +1,5 @@
 import { Controller, Get, Module } from "@nestjs/common";
+import { DatabaseModule } from "./database/database.module.ts";
 
 @Controller("health")
 class HealthController {
@@ -8,5 +9,5 @@ class HealthController {
   }
 }
 
-@Module({ controllers: [HealthController] })
+@Module({ imports: [DatabaseModule], controllers: [HealthController] })
 export class AppModule {}
