@@ -1,0 +1,332 @@
+# Publishing Hub - Technical Design
+
+**Version:** 0.2 (decision baseline)  
+**Updated:** 2026-12-07  
+**Source requirements:** `docs/PRD.md`  
+**Repository:** `publication-hub`  
+**Status:** Ready for M0; implementations, version compatibility and hosting details require verification.
+
+## 1. Accepted architecture decisions
+
+| Concern | Choice | Reason |
+| --- | --- | --- |
+| Web | One Next.js App Router/React app | Share deployment and UI foundation between public and admin |
+| API | NestJS with Express adapter | Structured modules, guards and conventional middleware integration |
+| Data | PostgreSQL with Drizzle ORM/Kit and `pg` driver | SQL visibility, migrations, constraints and transactions |
+| Auth | `express-session` + `connect-pg-simple`, PostgreSQL store | Server-side revocable browser sessions; no JWT lifecycle in MVP |
+| MCP auth | Separate single-scope bearer API credential | Draft-only machine access does not inherit administrator privileges |
+| Shared contracts | Zod runtime schemas/types in `packages/contracts` | One validation/error-code definition for server and consumers |
+| API docs | Generated OpenAPI from shared schemas | Documentation matches types/runtime validation |
+| Public routing | Same-origin `/api/*`, **no `/v1`** | Simple public namespace and cookie topology |
+| UI localization | Client-only `next-intl` provider, `en` and `ko`, no locale routes | Avoid URL/i18n routing for a small bilingual UI |
+| UI | Tailwind CSS 4 + shadcn/ui, portfolio-derived palette | Consistency with portfolio without sharing runtime code |
+| Monorepo | pnpm workspaces + Turborepo | Independent apps, shared contracts and consistent tasks |
+| Quality | Strict TS, Oxlint, Oxfmt, Vitest, Playwright | A compact, testable engineering baseline |
+| MCP transport | Official TypeScript SDK, local stdio process | Small integration; no remote OAuth service |
+| Deployment | Railway web + private API + PostgreSQL (provisional) | One provider, internal service-to-service routing |
+
+Pin mutually compatible stable releases during M0; do not silently accept RC/pre-release dependencies. Follow `docs/adr/` for rationale and non-goals. A different implementation is allowed only after a reviewed ADR that explains why the prior approach failed.
+
+## 2. Topology and request paths
+
+```mermaid
+flowchart TB
+  Browser[Browser: public and admin] -->|one public HTTPS origin| Web[Next.js web]
+  Web -->|/api/* same-origin rewrite| API[NestJS REST API]
+  Web -.->|server-only private API fetch| API
+  MCP[Local MCP client + stdio server] -->|public HTTPS /api/*| Web
+  API --> DB[(PostgreSQL)]
+```
+
+- **Browser** uses `https://<web-domain>/api/*`. Do not make the browser call a separate API origin or expose the API process publicly on Railway.
+- **Next.js** hosts public/admin pages and forwards `/api/:path*` to NestJS's **same path** `/api/:path*`. The `/api` prefix remains present both publicly and internally; Nest sets it once (`setGlobalPrefix('api')`).
+- **NestJS** is the sole owner of authorization, validation, content mutations and database access. Next.js page guards are UX only.
+- **Local MCP server** launches through stdio from an MCP client, uses an HTTP client to reach the web site's `/api/*` proxy, and never opens database connections.
+- **Railway** can supply internal `*.railway.internal` DNS for the API and PostgreSQL networking. Confirm HTTP/private port configuration in M0 and deployment phase; never rely on browser access to private DNS.
+- **Local development** can proxy from Next.js `localhost:3000` to NestJS `localhost:4000` with the same public `/api/*` shape.
+
+**M0 high-risk spike:** prove browser request -> Next.js rewrite -> NestJS -> `Set-Cookie` -> browser cookie -> authenticated follow-up. Also prove Next.js server-only authenticated fetches explicitly forward permitted incoming cookie headers. If rewrites cannot preserve correct headers/semantics, use a minimal same-origin Next.js route handler or controlled ingress proxy, and record the choice. **Do not switch to JWT as the first workaround.**
+
+## 3. Repository and ownership
+
+```text
+publication-hub/
+├── apps/
+│   ├── web/
+│   │   ├── src/app/                  # /, /posts/[slug], /admin/...
+│   │   ├── src/components/ui/        # shadcn/ui components
+│   │   ├── src/i18n/                 # client provider, English/Korean dictionaries
+│   │   ├── src/lib/api/              # typed REST client and SSR/browser adapters
+│   │   └── src/styles/
+│   ├── api/
+│   │   └── src/
+│   │       ├── posts/                # controllers, service, repository
+│   │       ├── auth/                 # sessions, sign-in/out, guards
+│   │       ├── integrations/         # restricted machine credential endpoint
+│   │       ├── database/             # Drizzle schema, migrations, providers
+│   │       └── common/               # error filter, request IDs, logging
+│   └── mcp/
+│       └── src/                      # stdio server + REST API consumer
+├── packages/
+│   └── contracts/                    # Zod schemas, API error codes/types
+├── docs/
+│   ├── PRD.md
+│   ├── technical-design.md
+│   ├── implementation-plan.md
+│   └── adr/
+├── prompts/
+│   └── M0-PR01-codex.md
+├── e2e/                              # Playwright scenarios
+├── .github/workflows/
+├── compose.yaml                      # local PostgreSQL only
+├── pnpm-workspace.yaml
+├── turbo.json
+└── AGENTS.md
+```
+
+- `packages/contracts` must not import NestJS, Next.js, PostgreSQL schema, user credentials, network adapters or environment values.
+- `apps/api` owns Drizzle's schema, migrations, entity persistence and all post business rules. `apps/web` and `apps/mcp` are API consumers.
+- Do not create a shared UI package without a second real UI application. No microservices or queue in MVP.
+
+## 4. Dependency version and supply-chain policy
+
+Use pnpm version supporting `minimumReleaseAge`; pin **Node LTS and pnpm exact versions after checking compatibility and release dates**. Make the policy explicit at the monorepo root:
+
+```yaml
+# pnpm-workspace.yaml (planned contents)
+packages:
+  - 'apps/*'
+  - 'packages/*'
+minimumReleaseAge: 4320 # minutes = 72 hours
+minimumReleaseAgeStrict: true
+minimumReleaseAgeIgnoreMissingTime: false
+trustLockfile: false
+```
+
+This policy must include transitive npm dependencies and must not silently allow newer packages through exceptions. Prefer older stable compatible releases when a desired release is too fresh. If there is no qualifying release, stop and report the conflict instead of bypassing the policy. Use a committed `pnpm-lock.yaml` and `pnpm install --frozen-lockfile` in CI. Never set `trustLockfile: true` to bypass verification. Confirm the effective behavior using the exact pinned pnpm release during M0.
+
+Use reviewed, pinned action references for GitHub Actions. Package age reduces exposure to immediately malicious releases but does not replace audits, lockfile review or vulnerability patching.
+
+Reference: https://pnpm.io/settings and https://github.com/pnpm/pnpm/blob/main/pnpm/docs/settings/dependency-resolution.md
+
+## 5. Database model and invariants
+
+### `posts`
+
+| Column | Schema |
+| --- | --- |
+| `id` | UUID PK |
+| `title` | `varchar(160) not null` |
+| `slug` | `varchar(80) not null unique`; normalized lowercase ASCII; immutable |
+| `summary` | `varchar(300)` nullable |
+| `body` | `text not null`; Markdown, input max 50,000 chars |
+| `status` | Enum or constrained text: `draft`, `published` |
+| `created_at`, `updated_at` | `timestamptz not null` |
+| `published_at` | `timestamptz null` |
+
+Use index for `(published_at DESC, id DESC)` filtering to `published` where supported. A row is published only if `status='published'`; publishing sets the timestamp atomically; unpublishing sets it to null. Consider a DB check constraint enforcing status/timestamp consistency. Use conditional updates or transactions for state transitions and map conflicting writes to a stable `POST_STATE_CONFLICT` API code.
+
+### `admin_users`
+
+`id` UUID PK; `email` unique; `password_hash` Argon2id; timestamps. Exactly one provisioned admin. No sign-up or recovery UI.
+
+### `user_sessions`
+
+Use `express-session` with `connect-pg-simple`, and commit explicit PostgreSQL DDL compatible with the installed store version. The middleware owns serialization/expiry. The application stores only essential session values such as admin ID and a CSRF state. Do not write a homemade session crypto implementation.
+
+### `api_credentials`
+
+`id` UUID PK; `key_hash` unique; `scope='posts:draft:create'`; created/expiry/revocation timestamps. Create cryptographically strong random tokens via an explicit CLI, print plaintext once, store only a one-way hash, and check revocation and scope on every request. Never log the bearer value.
+
+**Migrations:** Drizzle Kit-generated, reviewed SQL changes applied as a controlled deployment step; no implicit automatic migration on every API startup. Integration tests use a fresh migrated test database.
+
+## 6. REST API surface
+
+All browser calls use `/api/*` on the web origin; NestJS implements the same route namespace.
+
+| Method / path | Credential | Behavior |
+| --- | --- | --- |
+| `GET /api/posts?page=1&limit=10` | None | Published posts only, max page size 50 |
+| `GET /api/posts/:slug` | None | Published detail; draft returns generic 404 |
+| `POST /api/auth/login` | Login form | Verify password, regenerate session ID |
+| `POST /api/auth/logout` | Session | Invalidate session and clear cookie |
+| `GET /api/auth/session` | Browser | Auth state, anti-CSRF state if authenticated |
+| `GET /api/admin/posts` | Admin session | List drafts/published |
+| `GET /api/admin/posts/:id` | Admin session | Admin detail |
+| `POST /api/admin/posts` | Admin + CSRF | Create draft |
+| `PATCH /api/admin/posts/:id` | Admin + CSRF | Edit draft |
+| `DELETE /api/admin/posts/:id` | Admin + CSRF | Delete draft |
+| `POST /api/admin/posts/:id/publish` | Admin + CSRF | Publish |
+| `POST /api/admin/posts/:id/unpublish` | Admin + CSRF | Unpublish |
+| `POST /api/integrations/drafts` | Scoped bearer | Create draft only, same PostsService |
+| `GET /api/health/live` | None | No-sensitive-detail liveness |
+| `GET /api/health/ready` | Internal | Database readiness |
+
+`GET` never mutates data. Public list sorting is `publishedAt DESC, id DESC`. Normalized API DTOs use camelCase; database columns use snake_case. Validate title/slug/summary/body and pagination with shared Zod schemas. If invalid data reaches an ORM exception, only a safe application code is returned.
+
+## 7. Standardized errors: a first-class contract
+
+Define `API_ERROR_CODES` / `ApiErrorCode` and the envelope schema in `packages/contracts`. The API uses a global Nest exception filter to map all known error classes and unexpected errors to this one format; clients do not parse text or framework-generated error shapes.
+
+```json
+{
+  "error": {
+    "code": "POST_STATE_CONFLICT",
+    "message": "Post cannot be modified in its current state",
+    "requestId": "req_abc123"
+  }
+}
+```
+
+For input failures only, optionally include `issues: [{"field":"title","code":"REQUIRED"}]`, using known field names and codes, never rejected user input. `requestId` must be generated or validated on ingress, forwarded into logging context and always present in error responses. Do not expose raw `exception.message`, stack traces, SQL, filesystem paths, infrastructure identifiers, session IDs or secrets.
+
+| HTTP | Example code(s) | Use |
+| --- | --- | --- |
+| 400 | `VALIDATION_FAILED` | Invalid request inputs |
+| 401 | `AUTH_REQUIRED`, `INVALID_CREDENTIALS`, `INVALID_API_KEY` | Missing/invalid identity |
+| 403 | `CSRF_INVALID`, `FORBIDDEN`, `INSUFFICIENT_SCOPE` | Anti-CSRF rejection or insufficient permission |
+| 404 | `POST_NOT_FOUND`, `NOT_FOUND` | Missing resource, or draft requested publicly |
+| 409 | `SLUG_CONFLICT`, `POST_STATE_CONFLICT` | Unique constraint/state transition |
+| 429 | `RATE_LIMITED` | Sign-in or API throttling |
+| 500 | `INTERNAL_ERROR` | Unexpected failure; generic response only |
+| 503 | `SERVICE_UNAVAILABLE` | Dependence unavailable, only if appropriate |
+
+Localized client messages are keyed by error **code** (`en` and `ko`). MCP preserves the machine-readable code (for example in structured tool error data or a stable text prefix) and returns `isError: true` when appropriate. Unknown codes use a generic translated fallback; server English `message` remains sanitized for API consumers and does not represent localization.
+
+Recommended contract tests: mapping of Nest HTTP exceptions and Zod issues, unknown error fallback, request ID propagation, error envelope parsing, translation dictionary coverage, and no raw exception/secret leakage.
+
+## 8. Browser authentication and security
+
+1. Browser submits credentials to `POST /api/auth/login` on the same public origin.
+2. NestJS validates inputs, rate limits attempts, verifies the Argon2id hash and regenerates the session ID on success.
+3. Session record persists in PostgreSQL via `connect-pg-simple`. Production cookie: `__Host-ph.sid`, `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`, bounded expiry (proposed eight hours). Local HTTP development cookie settings may differ by browser/host; document the effective policy.
+4. Admin API guards load the session and verify the admin identity on each request. Session expiry and logout invalidate access server-side.
+5. State-changing browser requests require same-origin Origin/Fetch Metadata verification and a session-bound CSRF token (unless M0 proves another mature equivalent control and documents it). Apply origin protection to sign-in too. Reject unexpected origins; do not trust arbitrary `X-Forwarded-*` values without a controlled proxy configuration.
+6. Browser does not store auth credentials, bearer tokens or session IDs in localStorage. Do not use JWT for the MVP. MCP bearer credentials are never treated as an admin session.
+
+Next.js server-side reads of protected admin data must explicitly forward the **specific incoming cookie** to a **fixed trusted API origin**, not all incoming headers to arbitrary destinations. Next.js server components cannot assume cookies accompany server-to-server fetches automatically. Distinguish 401 (login needed) from 403 (forbidden) in UI while preserving server protection.
+
+Check current NestJS CSRF capabilities and installed middleware compatibility during M0: https://docs.nestjs.com/security/csrf and https://docs.nestjs.com/http/session . Do not add redundant CSRF packages without a reason.
+
+## 9. Client-only localization (no localized URLs)
+
+Routes are exactly:
+
+```text
+/                      published list
+/posts/[slug]          published detail
+/admin/login           sign-in
+/admin/posts           admin list
+/admin/posts/new       create draft
+/admin/posts/[id]      edit draft or published read-only detail
+```
+
+Use `next-intl` as a **client-component provider only**, with dictionaries inside `apps/web/src/i18n`. **Do not** create `app/[locale]`, i18n redirects, locale rewrites, or locale-matching Next.js `proxy.ts` middleware. User-facing translated UI lives in client components; server components may load data and pass serializable props.
+
+Locale selection order on initial client mount:
+
+1. Valid explicit saved choice from browser localStorage.
+2. First supported language in `navigator.languages` (fall back to `navigator.language`). Normalize regional codes, e.g. `ko-KR` to `ko`.
+3. English (`en`) fallback.
+
+A manual language switch updates React locale state and the stored preference without navigating to another URL. Default both server render and initial hydration to English to avoid a markup mismatch, then apply the browser-resolved locale in an effect and set `document.documentElement.lang`. The visible English-to-Korean transition is accepted for MVP; **do not claim a flash-free, server-localized UX**. If localization later becomes critical for SEO or first paint, introduce a separate SSR or cookie strategy in a future ADR.
+
+Text localization covers navigation, form labels, status, validation errors, alerts, dates, theme controls and administrative feedback. API remains locale-neutral, using error codes; article content remains a single authored language. English-only HTML metadata and no `hreflang` localized URL alternates in MVP.
+
+References: https://next-intl.dev/docs/usage/configuration , https://nextjs.org/docs/app/guides/internationalization
+
+## 10. Design system from portfolio
+
+The existing portfolio is **not** a dependency. Copy the visual values into local CSS semantic tokens and implement Tailwind CSS 4 + shadcn/ui in `apps/web`.
+
+| Token | Light | Dark |
+| --- | --- | --- |
+| Surface | `#faf9f6` | `#17191c` |
+| Panel | `#f0eee8` | `#22252a` |
+| Text | `#242629` | `#f5f4f0` |
+| Muted | `#595d63` | `#b5b8bf` |
+| Divider | `#dedbd4` | `#393d44` |
+| Interactive | `#a34312` | `#f39a60` |
+| Interactive hover | `#80330d` | `#ffb384` |
+| Focus | `#a34312` | `#f39a60` |
+| Accent | `#d96b28` | `#d96b28` |
+
+Use system UI font, compact typography, generous whitespace, subtle dividers, accessible focus-visible outlines and a System/Light/Dark preference. Map shadcn semantic variables (`background`, `foreground`, `card`, `primary`, `ring`, `border`) intentionally; audit contrast and states. Keep public pages minimal/editorial, admin pages functional with shadcn forms, tables, dialogs and alerts. Use safe Markdown rendering without raw HTML execution.
+
+Verified source: https://github.com/TuuZzee/portfolio/blob/main/src/styles/global.css . Do not import portfolio runtime CSS, personal assets or biography.
+
+## 11. MCP boundary
+
+`apps/mcp` exposes:
+
+| Tool | API call | Credential |
+| --- | --- | --- |
+| `list_posts` | `GET /api/posts` | None |
+| `get_post` | `GET /api/posts/:slug` | None |
+| `create_draft` | `POST /api/integrations/drafts` | Scoped bearer |
+
+- Use official TypeScript SDK's **stdio** transport and validate tool inputs with shared Zod schemas.
+- MCP stdout is reserved for protocol messages: diagnostics/logs go to stderr.
+- The local MCP process reads API base URL and bearer credential from local environment/secret config, never from tracked files.
+- API credentials must not grant admin session access, and `POST /api/integrations/drafts` calls the same PostsService used by the browser admin create workflow.
+- Write integration tests for handshake, positive reads, denied draft access, draft creation, revoked key and inability to publish/unpublish.
+
+## 12. Caching, reliability, and operations
+
+- Set `Cache-Control: no-store` for post API reads and session endpoints; use dynamic/no-store rendering for public content and admin pages. Avoid CDN caching of HTML/post responses.
+- Publicly unreadable drafts and newly unpublished posts must return 404 on the **next fresh request**. Browser back/forward history may still show prior client-held data; ensure new network reads never return it.
+- Use structured logs with a request ID, route, method, outcome, duration and redaction. Avoid logging cookies, bearer tokens, passwords or full draft bodies.
+- Expose `/api/health/live` without sensitive internals; readiness checks should be private and include DB connectivity.
+- Environment variables: `DATABASE_URL`, `SESSION_SECRET`, `PUBLIC_BASE_URL`, `API_INTERNAL_ORIGIN` (web server), `PORT`, MCP client API origin/token as needed. Add `.env.example` with dummy labels, not real values.
+- Deploy web, API and PostgreSQL on Railway only after a successful local setup and provider verification. The web is public; API/database are private. Deploy migrations explicitly and test rollback/runbook behavior. Choose controlled deployment after CI, rather than automatic release on unreviewed PRs.
+
+Reference: https://docs.railway.com/networking/private-networking
+
+## 13. Test strategy
+
+| Level | Required coverage |
+| --- | --- |
+| Static | Oxfmt check, Oxlint, strict TS/typecheck, build, frozen install + age check |
+| Unit | Domain status changes, slug validation, auth/scope rules, error code mappings, locale resolution |
+| API integration | Migrated isolated Postgres, CRUD/publish/unpublish, 400/401/403/404/409/429, cookie/CSRF, no draft leak |
+| Contracts | Zod request/response/error schema, public DTOs, localized error keys and OpenAPI coverage |
+| Web Playwright | Admin login -> draft -> publish -> public read -> unpublish -> hidden -> logout; locales en/ko, fallback, themes |
+| MCP integration | Protocol handshake, read/list, scoped draft write, revocation, no privilege escalation |
+| Deployment smoke | HTTPS/Set-Cookie roundtrip, database migration, public/private routes, no-store visibility |
+
+Use isolated test DB credentials/fixtures. Avoid hard-coding implementation tests to time-sensitive external services. Coverage should prioritize meaningful behavior over arbitrary percentages.
+
+## 14. Risks and M0 validation gates
+
+| Risk | Required early validation |
+| --- | --- |
+| pnpm age enforcement | Pinned pnpm recognizes all settings; rejects under-age direct/transitive packages and stale lockfile policy bypass |
+| NestJS/Drizzle/Zod integration | Selected stable compatible versions compile, validate, migrate and produce a consistent contract |
+| Next.js proxy/cookies | Same-origin rewrite preserves Cookie/Set-Cookie, HTTP method/body and session after reload |
+| SSR authentication | Server-to-server admin fetch forwards only trusted cookie to fixed internal origin |
+| CSRF behind proxy | Realistic proxy headers cannot bypass origin/session protections |
+| Client-only i18n | Browser preference and saved override work; no locale URL changes or hydration errors |
+| Error consistency | Every handled/unexpected error returns stable shape/code/requestId and no stack/internal values |
+| Theme | Light/dark token mapping meets basic contrast and keyboard requirements |
+| Railway topology | Private web -> API connectivity, public web hostname and env/port config tested before release |
+
+**Deferred technical switches:** JWT/OIDC, versioned API routes, SSR i18n, distributed caches, queues, background workers or a remote MCP server. Do not adopt these speculatively.
+
+## 15. References and source documents
+
+- Product requirements: `docs/PRD.md`
+- Delivery plan: `docs/implementation-plan.md`
+- Architecture decisions: `docs/adr/`
+- Portfolio source CSS: https://github.com/TuuZzee/portfolio/blob/main/src/styles/global.css
+- pnpm release age: https://pnpm.io/settings
+- NestJS/Drizzle: https://docs.nestjs.com/data/drizzle
+- NestJS sessions: https://docs.nestjs.com/http/session
+- NestJS CSRF: https://docs.nestjs.com/security/csrf
+- NestJS validation: https://docs.nestjs.com/application/validation
+- Next.js rewrites: https://nextjs.org/docs/app/api-reference/config/next-config-js/rewrites
+- next-intl provider: https://next-intl.dev/docs/usage/configuration
+- Drizzle migrations: https://orm.drizzle.team/docs/drizzle-kit-generate
+- MCP TypeScript SDK: https://github.com/modelcontextprotocol/typescript-sdk
+- Oxc: https://oxc.rs/docs/guide/usage/linter
+- Railway: https://docs.railway.com/networking/private-networking
+- OWASP CSRF: https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html
