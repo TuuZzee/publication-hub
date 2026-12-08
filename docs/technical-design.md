@@ -4,7 +4,7 @@
 **Updated:** 2026-12-07  
 **Source requirements:** `docs/PRD.md`  
 **Repository:** `publication-hub`  
-**Status:** M0 PR-01 is complete. M0 PR-02 adds local persistence and test infrastructure.
+**Status:** M0 PR-01 and PR-02 are complete. M0 PR-03 validates routing, sessions, and browser localization.
 
 ## 1. Accepted architecture decisions
 
@@ -131,7 +131,7 @@ Use index for `(published_at DESC, id DESC)` filtering to `published` where supp
 
 ### `user_sessions`
 
-Use `express-session` with `connect-pg-simple`, and commit explicit PostgreSQL DDL compatible with the installed store version. The middleware owns serialization/expiry. The application stores only essential session values such as admin ID and a CSRF state. Do not write a homemade session crypto implementation.
+M0 creates `public.user_sessions` through a Drizzle migration and configures `express-session` with `connect-pg-simple`. The store reuses the API pool and table creation by the middleware is disabled. M1 reuses the table for administrator session state.
 
 ### `api_credentials`
 
@@ -198,14 +198,16 @@ Recommended contract tests: mapping of Nest HTTP exceptions and Zod issues, unkn
 
 1. Browser submits credentials to `POST /api/auth/login` on the same public origin.
 2. NestJS validates inputs, rate limits attempts, verifies the Argon2id hash and regenerates the session ID on success.
-3. Session record persists in PostgreSQL via `connect-pg-simple`. Production cookie: `__Host-ph.sid`, `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`, bounded expiry (proposed eight hours). Local HTTP development cookie settings may differ by browser/host; document the effective policy.
+3. Session record persists in PostgreSQL via `connect-pg-simple`. Production cookie: `__Host-ph.sid`, `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`, bounded expiry (proposed eight hours). Loopback HTTP development uses a separate `ph.local.sid` cookie and keeps the other attributes apart from `Secure`.
 4. Admin API guards load the session and verify the admin identity on each request. Session expiry and logout invalidate access server-side.
 5. State-changing browser requests require same-origin Origin/Fetch Metadata verification and a session-bound CSRF token (unless M0 proves another mature equivalent control and documents it). Apply origin protection to sign-in too. Reject unexpected origins; do not trust arbitrary `X-Forwarded-*` values without a controlled proxy configuration.
 6. Browser does not store auth credentials, bearer tokens or session IDs in localStorage. Do not use JWT for the MVP. MCP bearer credentials are never treated as an admin session.
 
 Next.js server-side reads of protected admin data must explicitly forward the **specific incoming cookie** to a **fixed trusted API origin**, not all incoming headers to arbitrary destinations. Next.js server components cannot assume cookies accompany server-to-server fetches automatically. Distinguish 401 (login needed) from 403 (forbidden) in UI while preserving server protection.
 
-Check current NestJS CSRF capabilities and installed middleware compatibility during M0: https://docs.nestjs.com/security/csrf and https://docs.nestjs.com/http/session . Do not add redundant CSRF packages without a reason.
+M0 exercises a separate loopback-only API fixture and a gated SSR page. SSR forwards only the selected cookie to the validated API origin and disables caching and redirects. The API rewrite's destination is compiled at build time. Playwright builds and starts Next.js with the same value and uses a dedicated PostgreSQL test service.
+
+HTTPS checks cover cookie attributes, exact trusted socket peers, and rejection of unexpected Origin, Fetch Metadata, and protocol headers. Before enabling proxy trust in deployment, require the TLS ingress to overwrite client-supplied forwarding headers and block origin bypass. A real HTTPS browser roundtrip remains a deployment verification task.
 
 ## 9. Client-only localization (no localized URLs)
 
@@ -276,7 +278,7 @@ Verified source: https://github.com/TuuZzee/portfolio/blob/main/src/styles/globa
 - Publicly unreadable drafts and newly unpublished posts must return 404 on the **next fresh request**. Browser back/forward history may still show prior client-held data; ensure new network reads never return it.
 - Use structured logs with a request ID, route, method, outcome, duration and redaction. Avoid logging cookies, bearer tokens, passwords or full draft bodies.
 - Expose `/api/health/live` without sensitive internals; readiness checks should be private and include DB connectivity.
-- Environment variables: `DATABASE_URL`, local-only `TEST_DATABASE_URL`, `SESSION_SECRET`, `PUBLIC_BASE_URL`, `API_INTERNAL_ORIGIN` (web server), `HOST`, `PORT`, MCP client API origin/token as needed. Add `.env.example` with dummy labels, not real values.
+- Environment variables: `DATABASE_URL`, local-only `TEST_DATABASE_URL`, `SESSION_SECRET`, `PUBLIC_BASE_URL`, `API_INTERNAL_ORIGIN` (web build and server), optional `TRUSTED_PROXY_IP`, `HOST`, `PORT`, MCP client API origin/token as needed. Add `.env.example` with dummy labels, not real values.
 - Deploy web, API and PostgreSQL on Railway only after a successful local setup and provider verification. The web is public; API/database are private. Deploy migrations explicitly and test rollback/runbook behavior. Choose controlled deployment after CI, rather than automatic release on unreviewed PRs.
 
 Reference: https://docs.railway.com/networking/private-networking

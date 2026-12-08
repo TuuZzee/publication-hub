@@ -15,6 +15,7 @@ jobs:
     env:
       NEXT_TELEMETRY_DISABLED: "1"
       TURBO_TELEMETRY_DISABLED: "1"
+      API_INTERNAL_ORIGIN: http://127.0.0.1:4100
       TEST_DATABASE_URL: postgresql://publication_hub_test:publication_hub_test_local@127.0.0.1:54330/publication_hub_test
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

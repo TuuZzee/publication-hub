@@ -1,35 +1,51 @@
+import { randomBytes } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
 
 const webOrigin = "http://127.0.0.1:3100";
 const apiOrigin = "http://127.0.0.1:4100";
+const fixtureDisabledOrigin = "http://127.0.0.1:3101";
+const webEnv = { API_INTERNAL_ORIGIN: apiOrigin, PUBLIC_BASE_URL: webOrigin };
 
 export default defineConfig({
   testDir: "./e2e",
   timeout: 30_000,
   forbidOnly: Boolean(process.env.CI),
   reporter: process.env.CI ? "dot" : "list",
-  use: {
-    baseURL: webOrigin,
-    trace: "retain-on-failure",
-  },
+  use: { baseURL: webOrigin },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [
     {
       name: "Next.js",
       command: "pnpm --filter @publication-hub/web start --hostname 127.0.0.1 --port 3100",
+      env: { ...webEnv, ENABLE_SESSION_FIXTURE: "1" },
       url: webOrigin,
       timeout: 60_000,
       reuseExistingServer: false,
     },
     {
+      name: "Next.js (fixture disabled)",
+      command: "pnpm --filter @publication-hub/web start --hostname 127.0.0.1 --port 3101",
+      env: { ...webEnv, ENABLE_SESSION_FIXTURE: "0" },
+      url: fixtureDisabledOrigin,
+      timeout: 60_000,
+      reuseExistingServer: false,
+    },
+    {
       name: "NestJS",
-      command: "pnpm --filter @publication-hub/api start",
-      env: { HOST: "127.0.0.1", PORT: "4100", DATABASE_URL: "" },
+      command: "pnpm --filter @publication-hub/api start:fixture",
+      env: {
+        NODE_ENV: "test",
+        HOST: "127.0.0.1",
+        PORT: "4100",
+        PUBLIC_BASE_URL: webOrigin,
+        SESSION_SECRET: randomBytes(32).toString("base64url"),
+        TRUSTED_PROXY_IP: "",
+      },
       url: `${apiOrigin}/api/health/live`,
       timeout: 60_000,
       reuseExistingServer: false,
       gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
     },
   ],
-  metadata: { apiOrigin },
+  metadata: { apiOrigin, fixtureDisabledOrigin },
 });

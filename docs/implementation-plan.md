@@ -2,7 +2,7 @@
 
 **Version:** 0.2  
 **Updated:** 2026-12-07  
-**Status:** M0 PR-01 complete. M0 PR-02 is the current slice.
+**Status:** M0 PR-01 and PR-02 complete. M0 PR-03 is the current slice.
 **Repository:** `publication-hub`  
 **References:** `docs/PRD.md`, `docs/technical-design.md`, `docs/adr/`
 
@@ -39,7 +39,7 @@
 
 **Exit:** Pinned package manager installs with frozen lockfile, every workspace type-checks/builds, baseline test passes, CI equivalent runs locally. The repository can be bootstrapped from a clean checkout.
 
-### PR-02: Local persistence and test harness (current)
+### PR-02: Local persistence and test harness (complete)
 
 **Deliver:**
 - Docker Compose PostgreSQL, `.env.example`, documented local commands and non-secret configurations.
@@ -49,7 +49,7 @@
 
 **Exit:** A fresh clone can start Postgres, run migrations, launch the web and API, and run local CI-equivalent tasks. No real passwords/keys are committed.
 
-### PR-03: Architectural integration spike (must be solved before M1 expands)
+### PR-03: Architectural integration spike (current)
 
 **Deliver:**
 - Exercise the existing NestJS `GET /api/health/live` through the rewrite and use a temporary test-only session route or harness to prove cookie behavior.
@@ -70,7 +70,7 @@ Clean clone + pinned tools + 72-hour policy + local DB + green CI smoke + same-o
 ### PR-04: Domain schema, shared contracts, and standardized errors
 
 **Deliver:**
-- Drizzle tables/migrations for `posts`, `admin_users`, `user_sessions`; schema constraints and test seeding.
+- Drizzle tables and migrations for `posts` and `admin_users`, with schema constraints and test seeding. Reuse the `user_sessions` migration from M0.
 - Shared Zod schemas/types for post create/update/read/list/pagination and `ApiErrorCode`/`ApiErrorResponse`.
 - Global NestJS exception filter that normalizes Zod errors, HTTP errors and unknown exceptions into `{error:{code,message,requestId}}` (+ safe `issues` for validation).
 - English/Korean error-code message mapping in web i18n dictionaries (the complete UI can follow in M2).
@@ -91,7 +91,7 @@ Clean clone + pinned tools + 72-hour policy + local DB + green CI smoke + same-o
 ### PR-06: Session auth and protected admin API
 
 **Deliver:**
-- One-admin bootstrap CLI, Argon2id verification, PostgreSQL `express-session` integration with explicit store migration.
+- One-admin bootstrap CLI, Argon2id verification, reuse the PostgreSQL `express-session` store and migration from M0.
 - Login/logout/session routes and authentication guards; secure cookie policy, session regeneration/expiry, rate limiting.
 - Origin/Fetch Metadata/CSRF defense verified with real proxy behavior; never use JWT unless new ADR.
 - Complete protected CRUD/publish/unpublish REST controllers, using existing PostsService and shared errors.

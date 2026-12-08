@@ -1,6 +1,6 @@
 # Publishing Hub
 
-Publishing Hub is a TypeScript publishing service for a single administrator and anonymous readers. The repository slug is `publication-hub`. M0 PR-01 established the workspace. M0 PR-02 adds local PostgreSQL, explicit Drizzle migrations, and API, database, and browser smoke tests.
+Publishing Hub is a TypeScript publishing service for a single administrator and anonymous readers. The repository slug is `publication-hub`. M0 PR-01 and PR-02 established the workspace, local PostgreSQL, and test infrastructure. M0 PR-03 verifies same-origin API routing, cookie sessions, SSR forwarding, and browser-side English and Korean.
 
 ## Getting started
 
@@ -15,20 +15,32 @@ pnpm check
 
 ## Run the apps
 
-Start the web app at [localhost:3000](http://localhost:3000/).
+Start the web app at [127.0.0.1:3000](http://127.0.0.1:3000/).
 
 ```sh
 pnpm --filter @publication-hub/web dev
 ```
 
-In another terminal, build and start the API. Its liveness probe at [127.0.0.1:4000/api/health/live](http://127.0.0.1:4000/api/health/live) returns `{"status":"ok"}`.
+In another terminal, build and start the API. The public liveness URL at [127.0.0.1:3000/api/health/live](http://127.0.0.1:3000/api/health/live) forwards to NestJS and returns `{"status":"ok"}`.
 
 ```sh
-pnpm --filter @publication-hub/api build
+pnpm build
 pnpm --filter @publication-hub/api start
 ```
 
-The API defaults to `HOST=127.0.0.1` and `PORT=4000`. Set `HOST=0.0.0.0` for a container listener. If `DATABASE_URL` is set, the API checks the connection at startup and closes its pool on shutdown. With the URL unset, the liveness endpoint can run by itself. The MCP package currently has a build target.
+The API defaults to `HOST=127.0.0.1` and `PORT=4000`. Set `HOST=0.0.0.0` for a container listener. If `DATABASE_URL` is set, apply migrations first, configure a signing secret and public origin, and then start the API. Development liveness can run without a database or signing secret.
+
+### Routing and sessions
+
+Next.js rewrites `/api/:path*` to the same path on `API_INTERNAL_ORIGIN`, which defaults to `http://127.0.0.1:4000`. Export an override before **both** building and starting Next.js. Changing the runtime variable alone does not change the compiled rewrite. Set `PUBLIC_BASE_URL` on the API and web server when deploying so the API can verify browser origins and SSR can select the correct cookie.
+
+Generate a signing secret with `node -p "require('node:crypto').randomBytes(32).toString('base64url')"` and set it as `SESSION_SECRET` in the ignored `.env`. Local HTTP on loopback uses `ph.local.sid`. Production requires an HTTPS `PUBLIC_BASE_URL` and uses `__Host-ph.sid` with `Secure`. Both cookies use `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain` attribute, and an eight-hour maximum age. The store uses the API's existing PostgreSQL pool.
+
+For TLS termination, set `TRUSTED_PROXY_IP` to the immediate peer's literal IP only after verifying that ingress strips incoming forwarding headers, sets the HTTPS protocol itself, and prevents a bypass path to Next.js or NestJS. NestJS trusts only the configured socket peer and validates mutation origins against `PUBLIC_BASE_URL`. Local checks exercise HTTPS attributes and proxy decisions with simulated forwarded headers. A real HTTPS browser roundtrip and the deployed network boundary still need verification.
+
+SSR reads only the configured session cookie, sends it to the fixed API origin without following redirects, and disables caching. The test-only SSR page displays a success or failure message without rendering the cookie or CSRF token. The API fixture has a separate loopback-only entrypoint and requires the dedicated test database. Normal API startup has no fixture controller.
+
+The homepage renders English during SSR and initial hydration. After hydration it chooses the saved manual language, the first supported browser language, or English. The switcher updates the document language and stores the choice when browser storage is available. URLs stay the same.
 
 ## Local PostgreSQL and migrations
 
@@ -42,29 +54,28 @@ pnpm db:migrate
 
 The development database listens on `127.0.0.1:54329` by default and keeps its data in a named volume. Stop it with `docker compose stop db`. To discard the local development data and recreate the database, run `docker compose --profile test down --volumes`, then repeat the startup and migration commands. This reset also tears down the disposable test service.
 
-`pnpm db:generate` generates migrations from [the API schema](apps/api/src/database/schema.ts). Review the SQL and migration metadata before committing them. The initial migration executes a trivial query to initialize and verify Drizzle's migration journal. PostgreSQL serializes migration runs against the same database. Repeating `pnpm db:migrate` is safe. Run migrations explicitly before starting an API that needs the updated schema.
+`pnpm db:generate` generates migrations from [the API schema](apps/api/src/database/schema.ts). Review the SQL and migration metadata before committing them. The first migration initializes the Drizzle journal. The second creates `public.user_sessions` for `connect-pg-simple`. M1 reuses this table and the existing session middleware. PostgreSQL serializes migration runs against the same database. Repeating `pnpm db:migrate` is safe. Run migrations explicitly before starting an API that needs the updated schema.
 
 ## Tests
 
 `pnpm test` runs workspace unit tests. Use `pnpm --filter @publication-hub/api test` for the API unit tests alone.
 
-Run database tests on their own PostgreSQL service. The commands below assume the root `.env` is in place.
+Run the integration and browser checks with the dedicated test service. Use the root `.env` from the Compose setup or export `TEST_DATABASE_URL` explicitly.
 
 ```sh
+export API_INTERNAL_ORIGIN=http://127.0.0.1:4100
+pnpm check
 docker compose up -d --wait db-test
 pnpm db:migrate:test
 pnpm test:integration
+pnpm exec playwright install chromium
+pnpm test:e2e
 docker compose stop db-test
 ```
 
 The test service defaults to `127.0.0.1:54330` and stores its data in memory. Use the dedicated `publication_hub_test` database and role in `TEST_DATABASE_URL`. The harness refuses overlapping development configuration and creates a fresh database from PostgreSQL's `template0` for the integration suite. It drops that database after the suite. Keep the test service disposable.
 
-The Chromium smoke tests start the production builds on loopback ports 3100 and 4100. They check the web homepage and the API liveness route directly. Run `pnpm build` first, or use the builds produced by `pnpm check`.
-
-```sh
-pnpm exec playwright install chromium
-pnpm test:e2e
-```
+Playwright starts the production web build on port 3100 and the test NestJS entrypoint on port 4100. It supplies an ephemeral signing secret and enables the SSR fixture only on the primary web test server. A second web test server on port 3101 verifies that the SSR route is disabled. The browser checks exercise liveness through Next.js, the cookie and CSRF roundtrip, SSR replay denial, and English/Korean language selection.
 
 The PR workflow runs `pnpm check`, starts and migrates the Compose test database, runs integration tests, installs Chromium with `pnpm exec playwright install --with-deps chromium`, and runs the smoke tests.
 
@@ -72,13 +83,15 @@ The PR workflow runs `pnpm check`, starts and migrates the Compose test database
 
 Run `pnpm audit:deps` during dependency updates and regular maintenance. Review and track reported advisories. Prefer an exact, compatible patched version that meets the 72-hour release-age policy. Review the lockfile changes and run a frozen install and the relevant checks before merging.
 
-The new direct pins are Drizzle ORM `0.45.4`, Drizzle Kit `0.31.11`, `pg` and `@types/pg` `8.23.1`, and Playwright `1.65.2`. The API uses the existing Vitest `5.1.2` pin. Compose uses [PostgreSQL 18.7 on Bookworm](https://hub.docker.com/_/postgres). Drizzle Kit loads TypeScript through `tsx`. The workspace removes its unused legacy loader dependency, which otherwise resolves an advisory-affected esbuild. Install scripts are allowed only for the two pinned esbuild versions in the graph. Recheck the override when upgrading Drizzle Kit. [Drizzle Kit loader change](https://github.com/drizzle-team/drizzle-orm/blob/main/changelogs/drizzle-kit/0.31.10.md)
+The persistence pins are Drizzle ORM `0.45.4`, Drizzle Kit `0.31.11`, `pg` and `@types/pg` `8.23.1`, and Playwright `1.65.2`. The API uses the existing Vitest `5.1.2` pin. Compose uses [PostgreSQL 18.7 on Bookworm](https://hub.docker.com/_/postgres). Drizzle Kit loads TypeScript through `tsx`. The workspace removes its unused legacy loader dependency, which otherwise resolves an advisory-affected esbuild. Install scripts are allowed for the pinned esbuild, Parcel Watcher, and SWC versions in the graph. Recheck the override when upgrading Drizzle Kit. [Drizzle Kit loader change](https://github.com/drizzle-team/drizzle-orm/blob/main/changelogs/drizzle-kit/0.31.10.md)
+
+M0 PR-03 pins `express-session` `1.19.0`, `connect-pg-simple` `10.0.0`, and `next-intl` `4.16.3`. The full lockfile remains subject to the 72-hour release-age policy.
 
 ## Selected architecture
 
-- **Web** uses Next.js App Router, React and Tailwind CSS 4. The design calls for shadcn/ui and browser-side English/Korean localization on the same URLs.
-- **API** uses NestJS with Express and owns business rules. Browser requests will use same-origin `/api/*` after the proxy integration. The shared Zod package defines the standard error envelope.
-- **Data and auth** use PostgreSQL and Drizzle. Browser authentication will use PostgreSQL-backed cookie sessions. The local stdio MCP process will use the REST API with a separate draft-scoped credential.
+- **Web** uses Next.js App Router, React and Tailwind CSS 4. Browser-side English/Korean localization keeps the same URLs. The design calls for shadcn/ui in a later milestone.
+- **API** uses NestJS with Express and owns business rules. Browser requests use same-origin `/api/*`. The shared Zod package defines the standard error envelope.
+- **Data and auth** use PostgreSQL and Drizzle. The PostgreSQL-backed session foundation is in place for browser authentication. The local stdio MCP process will use the REST API with a separate draft-scoped credential.
 - **Quality** uses strict TypeScript, pnpm workspaces, Turborepo, Oxlint, Oxfmt, Vitest, Playwright and GitHub Actions.
 - **Deployment** is planned for Railway, with Docker Compose for local PostgreSQL.
 
@@ -92,4 +105,4 @@ The new direct pins are Drizzle ORM `0.45.4`, Drizzle Kit `0.31.11`, `pg` and `@
 | [ADRs](docs/adr/)                                  | Accepted architectural decisions                                             |
 | [AGENTS.md](AGENTS.md)                             | Repository-wide instructions for automated coding assistants                 |
 
-M0 PR-03 will verify same-origin API routing, the session cookie round trip, and browser-only localization.
+M1 PR-04 adds domain schemas, shared DTOs, and the global API exception filter. It reuses the session migration from M0.

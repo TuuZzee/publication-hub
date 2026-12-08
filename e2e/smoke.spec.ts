@@ -12,3 +12,9 @@ test("NestJS serves its liveness route at the configured port", async ({ request
   expect(response.status()).toBe(200);
   expect(await response.json()).toEqual({ status: "ok" });
 });
+
+test("Next.js forwards /api/health/live through the public origin", async ({ request }) => {
+  const response = await request.get("/api/health/live");
+  expect(response.status()).toBe(200);
+  expect(await response.json()).toEqual({ status: "ok" });
+});

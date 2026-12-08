@@ -15,6 +15,7 @@ export async function createIsolatedDatabase() {
       return {
         ...connection,
         name,
+        url,
         async dispose() {
           try {
             await connection.close();
