@@ -4,7 +4,7 @@
 **Updated:** 2026-12-07  
 **Source requirements:** `docs/PRD.md`  
 **Repository:** `publication-hub`  
-**Status:** M0 PR-01 and PR-02 are complete. M0 PR-03 validates routing, sessions, and browser localization.
+**Status:** M0 is complete. M1 PR-04 adds the domain schema, shared contracts, and standardized errors.
 
 ## 1. Accepted architecture decisions
 
@@ -127,7 +127,7 @@ Use index for `(published_at DESC, id DESC)` filtering to `published` where supp
 
 ### `admin_users`
 
-`id` UUID PK; `email` unique; `password_hash` Argon2id; timestamps. Exactly one provisioned admin. No sign-up or recovery UI.
+The `admin_users` migration defines generated UUIDs, a unique normalized email, a required password hash, and creation and update timestamps. PR-06 provisions the single admin and supplies Argon2id hashes. The shared administrator DTO contains only `id` and `email`.
 
 ### `user_sessions`
 
@@ -163,6 +163,12 @@ All browser calls use `/api/*` on the web origin; NestJS implements the same rou
 
 `GET` never mutates data. Public list sorting is `publishedAt DESC, id DESC`. Normalized API DTOs use camelCase; database columns use snake_case. Validate title/slug/summary/body and pagination with shared Zod schemas. If invalid data reaches an ORM exception, only a safe application code is returned.
 
+Create and update inputs are strict. Draft creation requires a normalized lowercase ASCII slug. Update input accepts title, summary, and body only, and requires at least one of them. Omission keeps the field value, and `summary: null` clears it. Read timestamps are ISO 8601 in UTC with millisecond precision. The list DTO uses `{ data, pagination: { page, limit, total } }` with summary items that omit the full Markdown body.
+
+The query parser accepts only canonical positive decimal strings. Missing `page` and `limit` default to 1 and 10. Page is capped at 999,999,999 and limit at 50. Arrays from repeated parameters, unknown keys, blank or whitespace-padded values, signs, leading zeroes, decimals, and values outside the range return validation errors. The parser returns numbers.
+
+Generate OpenAPI 3.1 with `node apps/api/dist/openapi/main.js` after building the API. Zod 4 supplies input and output schemas. The spec validator runs in the API unit suite. The spec lists liveness and provides reusable schemas for later controllers.
+
 ## 7. Standardized errors: a first-class contract
 
 Define `API_ERROR_CODES` / `ApiErrorCode` and the envelope schema in `packages/contracts`. The API uses a global Nest exception filter to map all known error classes and unexpected errors to this one format; clients do not parse text or framework-generated error shapes.
@@ -172,12 +178,12 @@ Define `API_ERROR_CODES` / `ApiErrorCode` and the envelope schema in `packages/c
   "error": {
     "code": "POST_STATE_CONFLICT",
     "message": "Post cannot be modified in its current state",
-    "requestId": "req_abc123"
+    "requestId": "63ae20af-1e25-474a-99a9-389591070a91"
   }
 }
 ```
 
-For `VALIDATION_FAILED`, `error.issues` can contain a nonempty array of strict objects such as `{"field":"title","code":"REQUIRED"}`. Fields are `title`, `slug`, `summary`, `body`, `page`, `limit`, `email`, and `password`. Issue codes are `REQUIRED`, `INVALID_TYPE`, `INVALID_FORMAT`, `TOO_SHORT`, `TOO_LONG`, and `OUT_OF_RANGE`. The contract accepts field names and issue codes only. `requestId` must be generated or validated on ingress, forwarded into logging context and always present in error responses. Do not expose raw `exception.message`, stack traces, SQL, filesystem paths, infrastructure identifiers, session IDs or secrets.
+For `VALIDATION_FAILED`, `error.issues` can contain a nonempty array of strict objects such as `{"field":"title","code":"REQUIRED"}`. Fields are `title`, `slug`, `summary`, `body`, `page`, `limit`, `email`, and `password`. Issue codes are `REQUIRED`, `INVALID_TYPE`, `INVALID_FORMAT`, `TOO_SHORT`, `TOO_LONG`, and `OUT_OF_RANGE`. The contract accepts field names and issue codes only. `requestId` is a server-generated UUID for every API request. The API replaces inbound IDs and returns the same value in `X-Request-Id` and the error body. Do not expose raw `exception.message`, stack traces, SQL, filesystem paths, infrastructure identifiers, session IDs or secrets.
 
 | HTTP | Example code(s) | Use |
 | --- | --- | --- |
@@ -185,10 +191,12 @@ For `VALIDATION_FAILED`, `error.issues` can contain a nonempty array of strict o
 | 401 | `AUTH_REQUIRED`, `INVALID_CREDENTIALS`, `INVALID_API_KEY` | Missing/invalid identity |
 | 403 | `CSRF_INVALID`, `FORBIDDEN`, `INSUFFICIENT_SCOPE` | Anti-CSRF rejection or insufficient permission |
 | 404 | `POST_NOT_FOUND`, `NOT_FOUND` | Missing resource, or draft requested publicly |
-| 409 | `SLUG_CONFLICT`, `POST_STATE_CONFLICT` | Unique constraint/state transition |
+| 409 | `SLUG_CONFLICT`, `POST_STATE_CONFLICT`, `CONFLICT` | Known slug or state conflicts and generic HTTP conflicts, including duplicate administrator email |
 | 429 | `RATE_LIMITED` | Sign-in or API throttling |
 | 500 | `INTERNAL_ERROR` | Unexpected failure; generic response only |
 | 503 | `SERVICE_UNAVAILABLE` | Dependence unavailable, only if appropriate |
+
+The global Nest filter handles controller, parser, routing, and session middleware errors. It maps only named PostgreSQL constraints with an explicit application meaning. Unknown unique constraint failures remain internal errors. Server-side failure logs include the safe code and request ID.
 
 Localized client messages are keyed by error **code** (`en` and `ko`). MCP preserves the machine-readable code (for example in structured tool error data or a stable text prefix) and returns `isError: true` when appropriate. Unknown codes use a generic translated fallback; server English `message` remains sanitized for API consumers and does not represent localization.
 

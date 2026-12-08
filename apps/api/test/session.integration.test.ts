@@ -208,7 +208,7 @@ it("rejects missing CSRF and origin headers and sanitizes JSON parser errors", a
     expect(await malformed.json()).toEqual({
       error: {
         code: "VALIDATION_FAILED",
-        message: "Invalid session fixture request",
+        message: "Invalid request",
         requestId: expect.stringMatching(/^[a-f0-9-]{36}$/),
       },
     });

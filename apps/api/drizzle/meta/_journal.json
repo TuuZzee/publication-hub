@@ -15,6 +15,13 @@
       "when": 1796711320556,
       "tag": "0001_session_store",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796715273330,
+      "tag": "0002_domain_schema",
+      "breakpoints": true
     }
   ]
 }

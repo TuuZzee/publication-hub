@@ -1,6 +1,6 @@
 # Publishing Hub
 
-Publishing Hub is a TypeScript publishing service for a single administrator and anonymous readers. The repository slug is `publication-hub`. M0 PR-01 and PR-02 established the workspace, local PostgreSQL, and test infrastructure. M0 PR-03 verifies same-origin API routing, cookie sessions, SSR forwarding, and browser-side English and Korean.
+Publishing Hub is a TypeScript publishing service for a single administrator and anonymous readers. The repository slug is `publication-hub`. M0 established the workspace, PostgreSQL sessions, same-origin routing, browser localization, and the test infrastructure. M1 PR-04 adds the domain schema, shared API contracts, standard errors, and generated OpenAPI.
 
 ## Getting started
 
@@ -54,7 +54,24 @@ pnpm db:migrate
 
 The development database listens on `127.0.0.1:54329` by default and keeps its data in a named volume. Stop it with `docker compose stop db`. To discard the local development data and recreate the database, run `docker compose --profile test down --volumes`, then repeat the startup and migration commands. This reset also tears down the disposable test service.
 
-`pnpm db:generate` generates migrations from [the API schema](apps/api/src/database/schema.ts). Review the SQL and migration metadata before committing them. The first migration initializes the Drizzle journal. The second creates `public.user_sessions` for `connect-pg-simple`. M1 reuses this table and the existing session middleware. PostgreSQL serializes migration runs against the same database. Repeating `pnpm db:migrate` is safe. Run migrations explicitly before starting an API that needs the updated schema.
+`pnpm db:generate` generates migrations from [the API schema](apps/api/src/database/schema.ts). Review the SQL and migration metadata before committing them. The first migration initializes the Drizzle journal. The second creates `public.user_sessions` for `connect-pg-simple`. The third migration, `0002_domain_schema`, creates `posts` and `admin_users` and preserves existing sessions. PostgreSQL serializes migration runs against the same database. Repeating `pnpm db:migrate` is safe. Run migrations explicitly before starting an API that needs the updated schema.
+
+## API contracts and OpenAPI
+
+`packages/contracts` exports strict Zod schemas for creating and updating drafts, reading and listing posts, pagination, and the safe administrator identity. Drafts use lowercase ASCII slugs with single hyphens between groups. An omitted update field keeps its existing value. Set `summary: null` to clear it. Responses use camelCase keys and UTC timestamps with milliseconds.
+
+Pagination accepts canonical decimal query strings. Omit `page` or `limit` for defaults of 1 and 10. The accepted ranges are 1 through 999,999,999 for `page` and 1 through 50 for `limit`. Blank values, leading zeroes, signs, decimals, repeated keys, and extra query parameters fail validation. Parsed pagination values are numbers. List responses use `{ data, pagination: { page, limit, total } }` and omit full Markdown bodies.
+
+The API returns `{ error: { code, message, requestId } }` for errors, with optional allowlisted validation issues. The server assigns a fresh UUID to each API request and sends it as `X-Request-Id`. The web app maps error codes to English or Korean messages and uses a localized fallback for unknown codes.
+
+Build the API and export OpenAPI 3.1 as JSON. The specification documents `GET /api/health/live` and includes the shared contract schemas as reusable components.
+
+```sh
+pnpm build
+node apps/api/dist/openapi/main.js > /tmp/publication-hub-openapi.json
+```
+
+The generator uses Zod's JSON Schema conversion, and an API unit test validates the resulting document. The only documented route is the liveness endpoint.
 
 ## Tests
 
@@ -105,4 +122,4 @@ M0 PR-03 pins `express-session` `1.19.0`, `connect-pg-simple` `10.0.0`, and `nex
 | [ADRs](docs/adr/)                                  | Accepted architectural decisions                                             |
 | [AGENTS.md](AGENTS.md)                             | Repository-wide instructions for automated coding assistants                 |
 
-M1 PR-04 adds domain schemas, shared DTOs, and the global API exception filter. It reuses the session migration from M0.
+M1 PR-05 adds published-post reads and post lifecycle services using these contracts and database invariants.

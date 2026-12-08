@@ -1,4 +1,15 @@
-import { index, json, pgTable, timestamp, varchar } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import {
+  check,
+  index,
+  json,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+  varchar,
+} from "drizzle-orm/pg-core";
 
 // Matches connect-pg-simple's store layout. The application owns this migration.
 export const userSessions = pgTable(
@@ -9,4 +20,51 @@ export const userSessions = pgTable(
     expire: timestamp({ precision: 6 }).notNull(),
   },
   (table) => [index("user_sessions_expire_idx").on(table.expire)],
+);
+
+export const postStatus = pgEnum("post_status", ["draft", "published"]);
+
+export const posts = pgTable(
+  "posts",
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    title: varchar({ length: 160 }).notNull(),
+    slug: varchar({ length: 80 }).notNull().unique("posts_slug_unique"),
+    summary: varchar({ length: 300 }),
+    body: text().notNull(),
+    status: postStatus().notNull().default("draft"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+  },
+  (table) => [
+    check("posts_title_nonblank", sql`${table.title} ~ '[^[:space:]]'`),
+    check("posts_body_nonblank", sql`${table.body} ~ '[^[:space:]]'`),
+    check("posts_slug_format", sql`${table.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`),
+    check(
+      "posts_publication_state",
+      sql`(${table.status} = 'published') = (${table.publishedAt} IS NOT NULL)`,
+    ),
+    index("posts_published_order_idx")
+      .on(table.publishedAt.desc().nullsFirst(), table.id.desc().nullsFirst())
+      .where(sql`${table.status} = 'published'`),
+  ],
+);
+
+export const adminUsers = pgTable(
+  "admin_users",
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    email: varchar({ length: 254 }).notNull().unique("admin_users_email_unique"),
+    passwordHash: text("password_hash").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "admin_users_email_normalized",
+      sql`${table.email} = lower(${table.email}) AND ${table.email} ~ '^[^[:space:]@]+@[^[:space:]@]+$'`,
+    ),
+    check("admin_users_password_hash_nonblank", sql`${table.passwordHash} ~ '[^[:space:]]'`),
+  ],
 );
