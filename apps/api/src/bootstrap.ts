@@ -2,12 +2,13 @@ import "reflect-metadata";
 import type { INestApplication, Type } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { ExpressAdapter } from "@nestjs/platform-express";
-import type { ErrorRequestHandler, Express } from "express";
+import type { Express } from "express";
 import { AppModule } from "./app.module.ts";
 import { ConfigurationError, readListenConfig } from "./config.ts";
 import { DatabaseConnectionError } from "./database/connection.ts";
 import { readSessionConfig } from "./session/config.ts";
-import { sendSessionError } from "./session/protection.ts";
+import { ApiExceptionFilter } from "./errors/api-exception.filter.ts";
+import { assignRequestId } from "./errors/request-id.ts";
 import { SessionService } from "./session/session.service.ts";
 
 export async function createApi(url?: URL, env = process.env, fixtureController?: Type) {
@@ -18,20 +19,15 @@ export async function createApi(url?: URL, env = process.env, fixtureController?
     adapter,
     {
       abortOnError: false,
-      bodyParser: !fixtureController,
       logger: ["error", "warn"],
     },
   );
   app.setGlobalPrefix("api");
-  const express = adapter.getInstance<Express>();
-  app.get<SessionService | null>(SessionService)?.attach(express);
-  if (fixtureController) {
-    adapter.registerParserMiddleware();
-    const rejectMalformedBody: ErrorRequestHandler = (_error, _request, response, _next) => {
-      sendSessionError(response, "VALIDATION_FAILED");
-    };
-    express.use("/api/session-fixture", rejectMalformedBody);
-  }
+  app.use("/api", assignRequestId);
+  app.useGlobalFilters(new ApiExceptionFilter());
+  app.get<SessionService | null>(SessionService)?.attach(adapter.getInstance<Express>());
+  // 50,000 astral characters can take about 600 KB when escaped in JSON.
+  adapter.useBodyParser("json", false, { limit: "640kb" });
   return app;
 }
 

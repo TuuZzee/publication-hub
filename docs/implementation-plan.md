@@ -2,7 +2,7 @@
 
 **Version:** 0.2  
 **Updated:** 2026-12-07  
-**Status:** M0 PR-01 and PR-02 complete. M0 PR-03 is the current slice.
+**Status:** M0 complete. M1 PR-04 is the current slice.
 **Repository:** `publication-hub`  
 **References:** `docs/PRD.md`, `docs/technical-design.md`, `docs/adr/`
 
@@ -49,7 +49,7 @@
 
 **Exit:** A fresh clone can start Postgres, run migrations, launch the web and API, and run local CI-equivalent tasks. No real passwords/keys are committed.
 
-### PR-03: Architectural integration spike (current)
+### PR-03: Architectural integration spike (complete)
 
 **Deliver:**
 - Exercise the existing NestJS `GET /api/health/live` through the rewrite and use a temporary test-only session route or harness to prove cookie behavior.
@@ -67,7 +67,7 @@ Clean clone + pinned tools + 72-hour policy + local DB + green CI smoke + same-o
 
 ## 4. M1 - NestJS API and authorization
 
-### PR-04: Domain schema, shared contracts, and standardized errors
+### PR-04: Domain schema, shared contracts, and standardized errors (current)
 
 **Deliver:**
 - Drizzle tables and migrations for `posts` and `admin_users`, with schema constraints and test seeding. Reuse the `user_sessions` migration from M0.

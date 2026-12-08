@@ -4,7 +4,7 @@ import type { Express } from "express";
 import session from "express-session";
 import type { Pool } from "pg";
 import type { SessionConfig } from "./config.ts";
-import { sendSessionError } from "./protection.ts";
+import { ApiError } from "../errors/api-error.ts";
 
 const PgStore = connectPgSimple(session);
 const logger = new Logger("Sessions");
@@ -47,7 +47,7 @@ export class SessionService implements OnModuleDestroy {
         return;
       }
       middleware(request, response, (error?: unknown) => {
-        if (error) sendSessionError(response, "INTERNAL_ERROR");
+        if (error) next(new ApiError("INTERNAL_ERROR"));
         else next();
       });
     });

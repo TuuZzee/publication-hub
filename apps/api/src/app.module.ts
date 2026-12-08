@@ -1,4 +1,5 @@
 import { Controller, Get, Module, type DynamicModule, type Type } from "@nestjs/common";
+import { HealthResponseSchema } from "@publication-hub/contracts";
 import { DatabaseModule, DatabaseService } from "./database/database.module.ts";
 import type { SessionConfig } from "./session/config.ts";
 import { SessionService } from "./session/session.service.ts";
@@ -7,7 +8,7 @@ import { SessionService } from "./session/session.service.ts";
 class HealthController {
   @Get("live")
   live() {
-    return { status: "ok" };
+    return HealthResponseSchema.parse({ status: "ok" });
   }
 }
 
