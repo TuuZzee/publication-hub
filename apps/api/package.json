@@ -10,18 +10,25 @@
     "test:integration": "node --env-file-if-exists=../../.env node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=../../.env src/database/migrate.ts",
-    "db:migrate:test": "node --env-file-if-exists=../../.env src/database/migrate.ts --test"
+    "db:migrate:test": "node --env-file-if-exists=../../.env src/database/migrate.ts --test",
+    "start:fixture": "node --env-file-if-exists=../../.env dist/session-fixture-server.js"
   },
   "dependencies": {
     "@nestjs/common": "12.6.3",
     "@nestjs/core": "12.6.3",
     "@nestjs/platform-express": "12.6.3",
+    "@publication-hub/contracts": "workspace:*",
+    "connect-pg-simple": "10.0.0",
     "drizzle-orm": "0.45.4",
+    "express-session": "1.19.0",
     "pg": "8.23.1",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2"
   },
   "devDependencies": {
+    "@types/connect-pg-simple": "7.0.3",
+    "@types/express": "5.0.6",
+    "@types/express-session": "1.19.0",
     "@types/node": "26.6.11",
     "@types/pg": "8.23.1",
     "drizzle-kit": "0.31.11",

@@ -8,6 +8,13 @@
       "when": 1796630408496,
       "tag": "0000_migration_smoke",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796711320556,
+      "tag": "0001_session_store",
+      "breakpoints": true
     }
   ]
 }

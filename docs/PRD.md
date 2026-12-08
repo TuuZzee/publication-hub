@@ -3,7 +3,7 @@
 **Version:** 0.2 (accepted MVP baseline)  
 **Updated:** 2026-12-07  
 **Repository:** `publication-hub` (planned private repository, to be made public after release)  
-**Status:** Product scope and technical constraints agreed. M0 PR-01 is complete. M0 PR-02 adds the local persistence and test foundation.
+**Status:** Product scope and technical constraints agreed. M0 PR-01 and PR-02 are complete. M0 PR-03 validates routing, sessions, and browser localization.
 
 ## 1. Overview
 
