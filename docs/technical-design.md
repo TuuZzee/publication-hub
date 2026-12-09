@@ -4,7 +4,7 @@
 **Updated:** 2026-12-07  
 **Source requirements:** `docs/PRD.md`  
 **Repository:** `publication-hub`  
-**Status:** M0 and M1 PR-04 are complete. M1 PR-05 adds public post reads and the internal lifecycle.
+**Status:** M0 and M1 PR-04 are complete. M1 PR-05 completed public reads and the internal lifecycle. M1 PR-06 implements administrator authentication and the protected post API.
 
 ## 1. Accepted architecture decisions
 
@@ -131,7 +131,7 @@ Each internal mutation takes a PostgreSQL row lock and compares the current stat
 
 ### `admin_users`
 
-The `admin_users` migration defines generated UUIDs, a unique normalized email, a required password hash, and creation and update timestamps. PR-06 provisions the single admin and supplies Argon2id hashes. The shared administrator DTO contains only `id` and `email`.
+The `admin_users` migration defines generated UUIDs, a unique normalized email, a required password hash, and creation and update timestamps. The provisioning CLI creates the single administrator under a PostgreSQL table lock and stores only an Argon2id hash. The shared administrator DTO contains only `id` and `email`.
 
 ### `user_sessions`
 
@@ -171,7 +171,7 @@ Create and update inputs are strict. Draft creation requires a normalized lowerc
 
 The query parser accepts only canonical positive decimal strings. Missing `page` and `limit` default to 1 and 10. Page is capped at 999,999,999 and limit at 50. Arrays from repeated parameters, unknown keys, blank or whitespace-padded values, signs, leading zeroes, decimals, and values outside the range return validation errors. The parser returns numbers. The maximum offset remains a safe JavaScript integer. PostgreSQL uses a single read-only repeatable-read snapshot for the list and count. Offsets can shift across requests if publications change. Malformed slugs fail validation with 400, while a well-formed slug for a draft or missing post returns the same 404.
 
-Generate OpenAPI 3.1 with `node apps/api/dist/openapi/main.js` after building the API. Zod 4 supplies input and output schemas. The spec validator runs in the API unit suite. The spec lists liveness and both published post reads. It describes their pagination and slug parameters, shared responses, and request-ID and cache headers.
+Generate OpenAPI 3.1 with `node apps/api/dist/openapi/main.js` after building the API. Zod 4 supplies input and output schemas. The spec validator runs in the API unit suite. The spec lists liveness, published reads, and the authenticated admin API. It describes their pagination and slug parameters, shared responses, and request-ID and cache headers.
 
 ## 7. Standardized errors: a first-class contract
 
@@ -220,6 +220,10 @@ Next.js server-side reads of protected admin data must explicitly forward the **
 M0 exercises a separate loopback-only API fixture and a gated SSR page. SSR forwards only the selected cookie to the validated API origin and disables caching and redirects. The API rewrite's destination is compiled at build time. Playwright builds and starts Next.js with the same value and uses a dedicated PostgreSQL test service.
 
 HTTPS checks cover cookie attributes, exact trusted socket peers, and rejection of unexpected Origin, Fetch Metadata, and protocol headers. Before enabling proxy trust in deployment, require the TLS ingress to overwrite client-supplied forwarding headers and block origin bypass. A real HTTPS browser roundtrip remains a deployment verification task.
+
+Login and session status return a safe administrator identity and session-bound CSRF token when authenticated. Anonymous status is explicitly unauthenticated and creates no persistent session. Successful login regenerates the ID and rotates CSRF state. Authorization rechecks the stored administrator on every protected request. The shared limiter is process-local and holds no IP, email, or credential records. Operational commands and the documented local verification limits are in the [development guide](development.md).
+
+Administrator listing uses the shared summary and pagination DTOs with `updatedAt DESC, id DESC` ordering. The protected PATCH, DELETE, publish, and unpublish routes pass `X-Expected-Updated-At` into the existing post service after validating the timestamp. Creating a draft uses the same service without a revision precondition.
 
 ## 9. Client-only localization (no localized URLs)
 

@@ -20,6 +20,13 @@ it("generates a deterministic, valid OpenAPI document for the implemented public
     "/api/health/live",
     "/api/posts",
     "/api/posts/{slug}",
+    "/api/auth/login",
+    "/api/auth/session",
+    "/api/auth/logout",
+    "/api/admin/posts",
+    "/api/admin/posts/{id}",
+    "/api/admin/posts/{id}/publish",
+    "/api/admin/posts/{id}/unpublish",
   ]);
 });
 
@@ -82,4 +89,20 @@ it("documents the public pagination and slug parameters, cache headers and safe 
   expect(paths["/api/posts/{slug}"].get.responses["404"].$ref).toBe(
     "#/components/responses/ApiError",
   );
+});
+
+it("documents cookie authentication, CSRF and revision headers", () => {
+  const { paths, components } = createOpenApiDocument();
+  expect(components.securitySchemes.AdminSession.name).toBe("__Host-ph.sid");
+  expect(paths["/api/auth/login"].post.requestBody.content["application/json"].schema.$ref).toBe(
+    "#/components/schemas/Login",
+  );
+  const patch = paths["/api/admin/posts/{id}"].patch;
+  expect(patch.security).toContainEqual({ AdminSession: [] });
+  expect(patch.parameters.map(({ name }) => name)).toEqual([
+    "Origin",
+    "X-CSRF-Token",
+    "X-Expected-Updated-At",
+  ]);
+  expect(paths["/api/admin/posts/{id}"].delete.responses["204"]).not.toHaveProperty("content");
 });

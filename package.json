@@ -14,7 +14,9 @@
     "db:migrate:test": "pnpm --filter @publication-hub/api db:migrate:test",
     "test:integration": "pnpm --filter @publication-hub/api test:integration",
     "test:e2e": "playwright test",
-    "audit:deps": "pnpm audit"
+    "audit:deps": "pnpm audit",
+    "admin:bootstrap": "pnpm --filter @publication-hub/api admin:bootstrap",
+    "db:seed": "pnpm --filter @publication-hub/api db:seed"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",

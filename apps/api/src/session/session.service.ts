@@ -1,6 +1,6 @@
 import { Logger, type OnModuleDestroy } from "@nestjs/common";
 import connectPgSimple from "connect-pg-simple";
-import type { Express } from "express";
+import type { Express, Response } from "express";
 import session from "express-session";
 import type { Pool } from "pg";
 import type { SessionConfig } from "./config.ts";
@@ -56,4 +56,9 @@ export class SessionService implements OnModuleDestroy {
   async onModuleDestroy() {
     await this.store.close();
   }
+}
+
+export function clearSessionCookie(response: Response, { cookieName, cookie }: SessionConfig) {
+  const { path, httpOnly, sameSite, secure } = cookie;
+  response.clearCookie(cookieName, { path, httpOnly, sameSite, secure });
 }

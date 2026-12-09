@@ -4,6 +4,9 @@ import { defineConfig, devices } from "@playwright/test";
 const webOrigin = "http://127.0.0.1:3100";
 const apiOrigin = "http://127.0.0.1:4100";
 const fixtureDisabledOrigin = "http://127.0.0.1:3101";
+process.env.PH_E2E_ADMIN_EMAIL = "browser-admin@example.test";
+process.env.PH_E2E_ADMIN_PASSWORD ??= randomBytes(32).toString("base64url");
+
 const webEnv = { API_INTERNAL_ORIGIN: apiOrigin, PUBLIC_BASE_URL: webOrigin };
 
 export default defineConfig({
@@ -40,6 +43,8 @@ export default defineConfig({
         PUBLIC_BASE_URL: webOrigin,
         SESSION_SECRET: randomBytes(32).toString("base64url"),
         TRUSTED_PROXY_IP: "",
+        PH_E2E_ADMIN_EMAIL: process.env.PH_E2E_ADMIN_EMAIL,
+        PH_E2E_ADMIN_PASSWORD: process.env.PH_E2E_ADMIN_PASSWORD,
       },
       url: `${apiOrigin}/api/health/live`,
       timeout: 60_000,

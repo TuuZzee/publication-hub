@@ -49,6 +49,11 @@ export class PostsService {
     return postListDto(items, { ...pagination, total });
   }
 
+  async listAll(pagination: Pagination) {
+    const { items, total } = await this.posts.listAll(pagination);
+    return postListDto(items, { ...pagination, total });
+  }
+
   async updateDraft(id: string, input: unknown, expectedUpdatedAt: string) {
     const draft = UpdateDraftSchema.parse(input, { reportInput: true });
     return this.mutate(id, "draft", expectedUpdatedAt, async (tx) =>

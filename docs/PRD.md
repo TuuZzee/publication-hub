@@ -3,7 +3,7 @@
 **Version:** 0.2 (accepted MVP baseline)  
 **Updated:** 2026-12-07  
 **Repository:** `publication-hub` (planned private repository, to be made public after release)  
-**Status:** Product scope and technical constraints agreed. M0 is complete. M1 PR-04 adds the domain schema, API contracts, and error handling.
+**Status:** Product scope and technical constraints agreed. M0 is complete. M1 PR-05 completed public reads and the post lifecycle. M1 PR-06 adds administrator authentication and protected post endpoints.
 
 ## 1. Overview
 
