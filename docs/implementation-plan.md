@@ -2,7 +2,7 @@
 
 **Version:** 0.2  
 **Updated:** 2026-12-07  
-**Status:** M0 complete. M1 PR-04 is the current slice.
+**Status:** M0 and M1 PR-04 complete. M1 PR-05 is the current slice.
 **Repository:** `publication-hub`  
 **References:** `docs/PRD.md`, `docs/technical-design.md`, `docs/adr/`
 
@@ -67,7 +67,7 @@ Clean clone + pinned tools + 72-hour policy + local DB + green CI smoke + same-o
 
 ## 4. M1 - NestJS API and authorization
 
-### PR-04: Domain schema, shared contracts, and standardized errors (current)
+### PR-04: Domain schema, shared contracts, and standardized errors (complete)
 
 **Deliver:**
 - Drizzle tables and migrations for `posts` and `admin_users`, with schema constraints and test seeding. Reuse the `user_sessions` migration from M0.
@@ -78,7 +78,7 @@ Clean clone + pinned tools + 72-hour policy + local DB + green CI smoke + same-o
 
 **Exit:** Validation failures, duplicates and unknown failures are safe, traceable and structurally identical; migrations run on a fresh DB.
 
-### PR-05: Public reads and publication domain logic
+### PR-05: Public reads and publication domain logic (current)
 
 **Deliver:**
 - `PostsRepository` and `PostsService` with all draft/published state rules.

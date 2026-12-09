@@ -4,7 +4,7 @@
 **Updated:** 2026-12-07  
 **Source requirements:** `docs/PRD.md`  
 **Repository:** `publication-hub`  
-**Status:** M0 is complete. M1 PR-04 adds the domain schema, shared contracts, and standardized errors.
+**Status:** M0 and M1 PR-04 are complete. M1 PR-05 adds public post reads and the internal lifecycle.
 
 ## 1. Accepted architecture decisions
 
@@ -123,7 +123,11 @@ Reference: https://pnpm.io/settings and https://github.com/pnpm/pnpm/blob/main/p
 | `created_at`, `updated_at` | `timestamptz not null` |
 | `published_at` | `timestamptz null` |
 
-Use index for `(published_at DESC, id DESC)` filtering to `published` where supported. A row is published only if `status='published'`; publishing sets the timestamp atomically; unpublishing sets it to null. Consider a DB check constraint enforcing status/timestamp consistency. Use conditional updates or transactions for state transitions and map conflicting writes to a stable `POST_STATE_CONFLICT` API code.
+The partial index on `(published_at DESC, id DESC)` supports published reads. A database check pairs published status with a publication timestamp and draft status with a null timestamp. PostgreSQL assigns the UUID and initial timestamps. `createdAt` stays fixed, and draft updates preserve the immutable slug.
+
+`PostsRepository` owns SQL predicates, projections, and transactions. `PostsService` validates draft input and current publishable content, checks state and revisions, and validates the serialized DTOs. The public controller delegates only list and detail reads.
+
+Each internal mutation takes a PostgreSQL row lock and compares the current status and the caller's last-seen canonical `updatedAt` in the same transaction. A missing row returns `POST_NOT_FOUND`. A row with an incompatible status or stale revision returns `POST_STATE_CONFLICT`. This also prevents a stale operation from succeeding after a publish/unpublish cycle. Accepted updates and transitions set `updated_at` to the later of database statement time truncated to milliseconds and the previous time plus one millisecond. Publication uses the same tick for `published_at`, and unpublishing clears it. Rapid writes can advance the logical timestamp slightly ahead of wall time.
 
 ### `admin_users`
 
@@ -165,9 +169,9 @@ All browser calls use `/api/*` on the web origin; NestJS implements the same rou
 
 Create and update inputs are strict. Draft creation requires a normalized lowercase ASCII slug. Update input accepts title, summary, and body only, and requires at least one of them. Omission keeps the field value, and `summary: null` clears it. Read timestamps are ISO 8601 in UTC with millisecond precision. The list DTO uses `{ data, pagination: { page, limit, total } }` with summary items that omit the full Markdown body.
 
-The query parser accepts only canonical positive decimal strings. Missing `page` and `limit` default to 1 and 10. Page is capped at 999,999,999 and limit at 50. Arrays from repeated parameters, unknown keys, blank or whitespace-padded values, signs, leading zeroes, decimals, and values outside the range return validation errors. The parser returns numbers.
+The query parser accepts only canonical positive decimal strings. Missing `page` and `limit` default to 1 and 10. Page is capped at 999,999,999 and limit at 50. Arrays from repeated parameters, unknown keys, blank or whitespace-padded values, signs, leading zeroes, decimals, and values outside the range return validation errors. The parser returns numbers. The maximum offset remains a safe JavaScript integer. PostgreSQL uses a single read-only repeatable-read snapshot for the list and count. Offsets can shift across requests if publications change. Malformed slugs fail validation with 400, while a well-formed slug for a draft or missing post returns the same 404.
 
-Generate OpenAPI 3.1 with `node apps/api/dist/openapi/main.js` after building the API. Zod 4 supplies input and output schemas. The spec validator runs in the API unit suite. The spec lists liveness and provides reusable schemas for later controllers.
+Generate OpenAPI 3.1 with `node apps/api/dist/openapi/main.js` after building the API. Zod 4 supplies input and output schemas. The spec validator runs in the API unit suite. The spec lists liveness and both published post reads. It describes their pagination and slug parameters, shared responses, and request-ID and cache headers.
 
 ## 7. Standardized errors: a first-class contract
 
@@ -285,6 +289,7 @@ Verified source: https://github.com/TuuZzee/portfolio/blob/main/src/styles/globa
 - Set `Cache-Control: no-store` for post API reads and session endpoints; use dynamic/no-store rendering for public content and admin pages. Avoid CDN caching of HTML/post responses.
 - Publicly unreadable drafts and newly unpublished posts must return 404 on the **next fresh request**. Browser back/forward history may still show prior client-held data; ensure new network reads never return it.
 - Use structured logs with a request ID, route, method, outcome, duration and redaction. Avoid logging cookies, bearer tokens, passwords or full draft bodies.
+- NestJS uses `LOG_LEVEL` with `error`, `warn`, `info`, or `debug`. Development defaults to `info`. Production and tests default to `warn`. Structured request logging is planned for PR-07.
 - Expose `/api/health/live` without sensitive internals; readiness checks should be private and include DB connectivity.
 - Environment variables: `DATABASE_URL`, local-only `TEST_DATABASE_URL`, `SESSION_SECRET`, `PUBLIC_BASE_URL`, `API_INTERNAL_ORIGIN` (web build and server), optional `TRUSTED_PROXY_IP`, `HOST`, `PORT`, MCP client API origin/token as needed. Add `.env.example` with dummy labels, not real values.
 - Deploy web, API and PostgreSQL on Railway only after a successful local setup and provider verification. The web is public; API/database are private. Deploy migrations explicitly and test rollback/runbook behavior. Choose controlled deployment after CI, rather than automatic release on unreviewed PRs.

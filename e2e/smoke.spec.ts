@@ -18,3 +18,20 @@ test("Next.js forwards /api/health/live through the public origin", async ({ req
   expect(response.status()).toBe(200);
   expect(await response.json()).toEqual({ status: "ok" });
 });
+
+test("Next.js forwards the public post reads to NestJS", async ({ request }) => {
+  const list = await request.get("/api/posts?limit=1");
+  expect(list.status()).toBe(200);
+  expect(list.headers()["cache-control"]).toBe("no-store");
+  expect(await list.json()).toMatchObject({
+    data: expect.any(Array),
+    pagination: { page: 1, limit: 1, total: expect.any(Number) },
+  });
+
+  const detail = await request.get("/api/posts/pr-05-routing-smoke-missing");
+  expect(detail.status()).toBe(404);
+  expect(detail.headers()["cache-control"]).toBe("no-store");
+  expect(await detail.json()).toMatchObject({
+    error: { code: "POST_NOT_FOUND", requestId: detail.headers()["x-request-id"] },
+  });
+});
