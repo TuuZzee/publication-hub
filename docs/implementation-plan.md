@@ -2,7 +2,7 @@
 
 **Version:** 0.2  
 **Updated:** 2026-12-07  
-**Status:** M0 and M1 PR-04 complete. M1 PR-05 is complete. PR-06 is the current slice.
+**Status:** M0 and M1 PR-04 through PR-06 are complete. PR-07 is the current slice.
 **Repository:** `publication-hub`  
 **References:** `docs/PRD.md`, `docs/technical-design.md`, `docs/adr/`
 
@@ -88,7 +88,7 @@ Clean clone + pinned tools + 72-hour policy + local DB + green CI smoke + same-o
 
 **Exit:** Public API cannot leak drafts; state transition and query correctness are demonstrated by tests.
 
-### PR-06: Session auth and protected admin API (current)
+### PR-06: Session auth and protected admin API (complete)
 
 **Deliver:**
 - One-admin bootstrap CLI, Argon2id verification, reuse the PostgreSQL `express-session` store and migration from M0.
@@ -99,18 +99,19 @@ Clean clone + pinned tools + 72-hour policy + local DB + green CI smoke + same-o
 
 **Exit:** Browser session auth works end-to-end, and direct REST access cannot bypass protections.
 
-### PR-07: API hardening and documentation
+### PR-07: API hardening and documentation (current)
 
 **Deliver:**
 - Full API integration suite against fresh migrated PostgreSQL; OpenAPI/response contract checks.
-- Request-correlated structured logs with sensitive field redaction; liveness and private readiness.
+- Request-correlated HTTP and database diagnostics, public liveness, API-loopback readiness, and opt-in local Swagger UI.
+- Bounded per-socket login budgets, a global verification cap, and atomic seed publication.
 - Input bounds, content security for Markdown downstream, stable response headers, deployment-ready config validation.
 
 **Exit:** Backend MVP is operational independently of Next.js, with meaningful negative tests and a documented API.
 
 ### M1 gate
 
-A new local admin can be provisioned securely; all post operations work by REST; direct unauthorized mutations and public draft queries fail; error codes and HTTP statuses are consistent.
+A new local admin can be provisioned securely; all post operations work by REST; direct unauthorized mutations and public draft queries fail; error codes and HTTP statuses are consistent. The M1 gate is satisfied in local verification. Review and PR CI remain pending. M4 verifies real TLS, Railway private networking, ingress forwarding, and API-local readiness in deployment.
 
 ## 5. M2 - Next.js public and admin interfaces
 

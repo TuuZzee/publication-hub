@@ -36,6 +36,15 @@ export class PostsService {
     return postDto(post);
   }
 
+  async seedSample(input: unknown, publish: boolean): Promise<void> {
+    const draft = CreateDraftSchema.parse(input, { reportInput: true });
+    await this.posts.withSeedTransaction(async (tx) => {
+      const post = await this.posts.insertDraft(draft, tx);
+      if (!post) return;
+      if (publish) await this.publishValidatedDraft(tx, post);
+    });
+  }
+
   async getById(id: string) {
     return postDto(requirePost(await this.posts.findById(PostIdSchema.parse(id))));
   }
@@ -68,15 +77,17 @@ export class PostsService {
   }
 
   async publishDraft(id: string, expectedUpdatedAt: string) {
-    return this.mutate(
-      id,
-      "draft",
-      expectedUpdatedAt,
-      async (tx, { title, slug, summary, body }) => {
-        CreateDraftSchema.parse({ title, slug, summary, body }, { reportInput: true });
-        return postDto(requireWrite(await this.posts.publishDraft(tx, id)));
-      },
+    return this.mutate(id, "draft", expectedUpdatedAt, (tx, post) =>
+      this.publishValidatedDraft(tx, post),
     );
+  }
+
+  private async publishValidatedDraft(
+    tx: PostsTransaction,
+    { id, title, slug, summary, body }: PostRecord,
+  ) {
+    CreateDraftSchema.parse({ title, slug, summary, body }, { reportInput: true });
+    return postDto(requireWrite(await this.posts.publishDraft(tx, id)));
   }
 
   async unpublishPost(id: string, expectedUpdatedAt: string) {

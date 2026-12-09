@@ -1,7 +1,9 @@
-import { Controller, Get, Module, type DynamicModule, type Type } from "@nestjs/common";
+import { Controller, Get, Header, Module, type DynamicModule, type Type } from "@nestjs/common";
 import { HealthResponseSchema } from "@publication-hub/contracts";
 import { AuthModule } from "./auth/auth.module.ts";
 import { DatabaseModule, DatabaseService } from "./database/database.module.ts";
+import { ReadinessController } from "./health/readiness.controller.ts";
+import { DocsController } from "./openapi/docs.controller.ts";
 import { PostsModule } from "./posts/posts.module.ts";
 import type { SessionConfig } from "./session/config.ts";
 import { SessionService } from "./session/session.service.ts";
@@ -9,20 +11,29 @@ import { SessionService } from "./session/session.service.ts";
 @Controller("health")
 class HealthController {
   @Get("live")
+  @Header("Cache-Control", "no-store")
   live() {
     return HealthResponseSchema.parse({ status: "ok" });
   }
 }
 
-@Module({ controllers: [HealthController] })
+@Module({ controllers: [HealthController, ReadinessController] })
 export class AppModule {
-  static register(url?: URL, config?: SessionConfig, fixtureController?: Type): DynamicModule {
+  static register(
+    url?: URL,
+    config?: SessionConfig,
+    fixtureController?: Type,
+    docsEnabled = false,
+  ): DynamicModule {
     const database = DatabaseModule.register(url);
     const auth = AuthModule.register(database, config);
     return {
       module: AppModule,
       imports: [database, auth, PostsModule.register(database, auth)],
-      controllers: fixtureController ? [fixtureController] : [],
+      controllers: [
+        ...(fixtureController ? [fixtureController] : []),
+        ...(docsEnabled ? [DocsController] : []),
+      ],
       providers: [
         {
           provide: SessionService,

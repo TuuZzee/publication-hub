@@ -3,6 +3,7 @@ import { ApiErrorCodeSchema, type ApiErrorCode } from "@publication-hub/contract
 const errors = {
   en: {
     VALIDATION_FAILED: "Check the information you entered.",
+    REQUEST_REJECTED: "The request could not be processed.",
     AUTH_REQUIRED: "Sign in to continue.",
     INVALID_CREDENTIALS: "The sign-in details are incorrect.",
     INVALID_API_KEY: "The API key is invalid.",
@@ -20,6 +21,7 @@ const errors = {
   },
   ko: {
     VALIDATION_FAILED: "입력한 내용을 확인해 주세요.",
+    REQUEST_REJECTED: "요청을 처리할 수 없습니다.",
     AUTH_REQUIRED: "계속하려면 로그인해 주세요.",
     INVALID_CREDENTIALS: "로그인 정보가 올바르지 않습니다.",
     INVALID_API_KEY: "API 키가 올바르지 않습니다.",

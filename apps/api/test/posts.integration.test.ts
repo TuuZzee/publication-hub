@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { INestApplication } from "@nestjs/common";
+import { Logger, type INestApplication } from "@nestjs/common";
 import { ApiErrorResponseSchema, PostListSchema, PostSchema } from "@publication-hub/contracts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ZodError } from "zod";
@@ -257,10 +257,19 @@ describe("public API", () => {
   it("sanitizes a real PostgreSQL failure on a public read", async () => {
     await database.pool.query("ALTER TABLE posts RENAME TO posts_failure_fixture");
     try {
+      using log = vi.spyOn(Logger.prototype, "error").mockImplementation(() => {});
       const response = await fetch(origin + "/api/posts");
       const raw = await response.clone().text();
       expect(raw).not.toMatch(/select|relation|postgresql:|posts_failure_fixture/i);
-      expect((await expectError(response, 500, "INTERNAL_ERROR")).message).toBe("Internal error");
+      const error = await expectError(response, 500, "INTERNAL_ERROR");
+      expect(error.message).toBe("Internal error");
+      expect(log).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          event: "http.exception",
+          requestId: error.requestId,
+          errorCategory: "database",
+        }),
+      );
     } finally {
       await database.pool.query("ALTER TABLE posts_failure_fixture RENAME TO posts");
     }

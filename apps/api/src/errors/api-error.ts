@@ -2,6 +2,7 @@ import type { ApiErrorCode } from "@publication-hub/contracts";
 
 export const apiErrors = {
   VALIDATION_FAILED: { status: 400, message: "Invalid request" },
+  REQUEST_REJECTED: { status: 400, message: "Request rejected" },
   AUTH_REQUIRED: { status: 401, message: "Session required" },
   INVALID_CREDENTIALS: { status: 401, message: "Invalid credentials" },
   INVALID_API_KEY: { status: 401, message: "Invalid API key" },

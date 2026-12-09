@@ -132,7 +132,8 @@ export function createOpenApiDocument() {
       },
       responses: {
         ApiError: {
-          description: "Standard API error",
+          description:
+            "Standard API error. REQUEST_REJECTED covers other client HTTP errors and preserves their status.",
           headers: postHeaders,
           content: {
             "application/json": { schema: { $ref: "#/components/schemas/ApiErrorResponse" } },

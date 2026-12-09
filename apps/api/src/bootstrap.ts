@@ -1,30 +1,36 @@
 import "reflect-metadata";
-import type { INestApplication, Type } from "@nestjs/common";
+import { RequestMethod, type INestApplication, type Type } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { ExpressAdapter } from "@nestjs/platform-express";
 import type { Express } from "express";
 import { AppModule } from "./app.module.ts";
-import { ConfigurationError, readListenConfig, readLogLevels } from "./config.ts";
+import { ConfigurationError, readListenConfig, readApiDocsEnabled } from "./config.ts";
 import { DatabaseConnectionError } from "./database/connection.ts";
 import { readSessionConfig } from "./session/config.ts";
 import { ApiExceptionFilter } from "./errors/api-exception.filter.ts";
 import { assignRequestId } from "./errors/request-id.ts";
+import { readinessPath } from "./health/readiness.controller.ts";
+import { createLogger } from "./observability/logger.ts";
+import { logRequest } from "./observability/request-logging.ts";
 import { SessionService } from "./session/session.service.ts";
 
 export async function createApi(url?: URL, env = process.env, fixtureController?: Type) {
-  const logger = readLogLevels(env);
+  const logger = createLogger(env);
+  const docsEnabled = readApiDocsEnabled(env);
   const sessionConfig = readSessionConfig(Boolean(url), env);
   const adapter = new ExpressAdapter();
   const app = await NestFactory.create(
-    AppModule.register(url, sessionConfig, fixtureController),
+    AppModule.register(url, sessionConfig, fixtureController, docsEnabled),
     adapter,
     {
       abortOnError: false,
       logger,
     },
   );
-  app.setGlobalPrefix("api");
-  app.use("/api", assignRequestId);
+  app.setGlobalPrefix("api", { exclude: [{ path: readinessPath, method: RequestMethod.GET }] });
+  app.use(assignRequestId);
+  app.use(logRequest);
+  adapter.getInstance<Express>().disable("x-powered-by");
   app.useGlobalFilters(new ApiExceptionFilter());
   app.get<SessionService | null>(SessionService)?.attach(adapter.getInstance<Express>());
   // 50,000 astral characters can take about 600 KB when escaped in JSON.

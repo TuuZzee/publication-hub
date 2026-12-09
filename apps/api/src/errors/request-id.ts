@@ -12,6 +12,10 @@ export function requestIdFor(response: Response): string {
 }
 
 export const assignRequestId: RequestHandler = (_request, response, next) => {
-  response.setHeader("X-Request-Id", requestIdFor(response));
+  response.set({
+    "X-Request-Id": requestIdFor(response),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+  });
   next();
 };
