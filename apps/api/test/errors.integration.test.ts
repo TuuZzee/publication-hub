@@ -6,6 +6,7 @@ import {
   Controller,
   Get,
   Inject,
+  Logger,
   Param,
   Post,
   Query,
@@ -19,7 +20,7 @@ import {
   type Pagination,
 } from "@publication-hub/contracts";
 import pg from "pg";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { createApi } from "../src/bootstrap.ts";
 import { DatabaseService } from "../src/database/database.module.ts";
 import { applyMigrations } from "../src/database/migrations.ts";
@@ -152,7 +153,21 @@ it.each([
   [`${fixture}/failure/unknown-db`, 500, "INTERNAL_ERROR"],
   ["/api/private-credential", 404, "NOT_FOUND"],
 ] as const)("normalizes errors from %s", async (path, status, code) => {
-  expect((await standardError(await fetch(origin + path), status)).code).toBe(code);
+  using log = vi.spyOn(Logger.prototype, "error").mockImplementation(() => {});
+  const error = await standardError(await fetch(origin + path), status);
+  expect(error.code).toBe(code);
+  if (status >= 500) {
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        event: "http.exception",
+        requestId: error.requestId,
+        status,
+        code,
+      }),
+    );
+  } else {
+    expect(log).not.toHaveBeenCalled();
+  }
 });
 
 it("hides parser errors and maps the actual PostgreSQL slug constraint", async () => {
@@ -166,7 +181,7 @@ it("hides parser errors and maps the actual PostgreSQL slug constraint", async (
 });
 
 it("keeps the error fixture out of normal application startup", async () => {
-  const normal = await createApi(undefined, {});
+  const normal = await createApi(undefined, { NODE_ENV: "test" });
   try {
     await normal.listen(0, "127.0.0.1");
     const error = await standardError(
