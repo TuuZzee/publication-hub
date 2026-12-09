@@ -43,13 +43,14 @@ export const UpdateDraftSchema = z
   .meta({ minProperties: 1 });
 export type UpdateDraft = z.infer<typeof UpdateDraftSchema>;
 
-const timestamp = z.iso.datetime({ precision: 3 });
+export const PostIdSchema = z.uuid();
+export const PostTimestampSchema = z.iso.datetime({ precision: 3 });
 const postFields = {
   ...draftContent,
   slug: PostSlugSchema,
-  id: z.uuid(),
-  createdAt: timestamp,
-  updatedAt: timestamp,
+  id: PostIdSchema,
+  createdAt: PostTimestampSchema,
+  updatedAt: PostTimestampSchema,
 };
 
 const draftPost = z.strictObject({
@@ -60,7 +61,7 @@ const draftPost = z.strictObject({
 const publishedPost = z.strictObject({
   ...postFields,
   status: z.literal("published"),
-  publishedAt: timestamp,
+  publishedAt: PostTimestampSchema,
 });
 
 export const PostSchema = z.discriminatedUnion("status", [draftPost, publishedPost]);

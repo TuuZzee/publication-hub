@@ -1,4 +1,5 @@
 import { isIP } from "node:net";
+import type { LogLevel } from "@nestjs/common";
 
 export class ConfigurationError extends Error {}
 
@@ -17,4 +18,20 @@ export function readListenConfig(env: NodeJS.ProcessEnv = process.env) {
   }
 
   return { host, port: Number(port) };
+}
+
+const logLevels = {
+  error: ["error"],
+  warn: ["error", "warn"],
+  info: ["error", "warn", "log"],
+  debug: ["error", "warn", "log", "debug"],
+} satisfies Record<string, LogLevel[]>;
+
+export function readLogLevels(env: NodeJS.ProcessEnv = process.env): LogLevel[] {
+  const level =
+    env.LOG_LEVEL ?? (env.NODE_ENV === "production" || env.NODE_ENV === "test" ? "warn" : "info");
+  if (!Object.hasOwn(logLevels, level)) {
+    throw new ConfigurationError("LOG_LEVEL must be error, warn, info, or debug.");
+  }
+  return logLevels[level as keyof typeof logLevels];
 }

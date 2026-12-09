@@ -4,7 +4,7 @@ import { NestFactory } from "@nestjs/core";
 import { ExpressAdapter } from "@nestjs/platform-express";
 import type { Express } from "express";
 import { AppModule } from "./app.module.ts";
-import { ConfigurationError, readListenConfig } from "./config.ts";
+import { ConfigurationError, readListenConfig, readLogLevels } from "./config.ts";
 import { DatabaseConnectionError } from "./database/connection.ts";
 import { readSessionConfig } from "./session/config.ts";
 import { ApiExceptionFilter } from "./errors/api-exception.filter.ts";
@@ -12,6 +12,7 @@ import { assignRequestId } from "./errors/request-id.ts";
 import { SessionService } from "./session/session.service.ts";
 
 export async function createApi(url?: URL, env = process.env, fixtureController?: Type) {
+  const logger = readLogLevels(env);
   const sessionConfig = readSessionConfig(Boolean(url), env);
   const adapter = new ExpressAdapter();
   const app = await NestFactory.create(
@@ -19,7 +20,7 @@ export async function createApi(url?: URL, env = process.env, fixtureController?
     adapter,
     {
       abortOnError: false,
-      logger: ["error", "warn"],
+      logger,
     },
   );
   app.setGlobalPrefix("api");

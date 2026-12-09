@@ -1,0 +1,131 @@
+import { Inject, Injectable } from "@nestjs/common";
+import type { CreateDraft, Pagination, UpdateDraft } from "@publication-hub/contracts";
+import { and, count, desc, eq, sql } from "drizzle-orm";
+import { DatabaseService } from "../database/database.module.ts";
+import { posts } from "../database/schema.ts";
+
+const summaryFields = {
+  id: posts.id,
+  title: posts.title,
+  slug: posts.slug,
+  summary: posts.summary,
+  status: posts.status,
+  createdAt: posts.createdAt,
+  updatedAt: posts.updatedAt,
+  publishedAt: posts.publishedAt,
+};
+const detailFields = { ...summaryFields, body: posts.body };
+const published = eq(posts.status, "published");
+// Keep the millisecond value exposed by the DTO strictly increasing for each accepted write.
+const writeTime = sql<Date>`greatest(
+  date_trunc('milliseconds', statement_timestamp()),
+  date_trunc('milliseconds', ${posts.updatedAt}) + interval '1 millisecond'
+)`;
+
+export type PostRecord = typeof posts.$inferSelect;
+export type PostSummaryRecord = Omit<PostRecord, "body">;
+export type PostsTransaction = Pick<DatabaseService["db"], "update" | "delete">;
+
+@Injectable()
+export class PostsRepository {
+  private readonly database: DatabaseService;
+
+  constructor(@Inject(DatabaseService) database: DatabaseService) {
+    this.database = database;
+  }
+
+  async insertDraft(input: CreateDraft): Promise<PostRecord | undefined> {
+    const [post] = await this.database.db
+      .insert(posts)
+      .values({ ...input, status: "draft", publishedAt: null })
+      .onConflictDoNothing({ target: posts.slug })
+      .returning(detailFields);
+    return post;
+  }
+
+  async findById(id: string): Promise<PostRecord | undefined> {
+    const [post] = await this.database.db.select(detailFields).from(posts).where(eq(posts.id, id));
+    return post;
+  }
+
+  async findPublishedBySlug(slug: string): Promise<PostRecord | undefined> {
+    const [post] = await this.database.db
+      .select(detailFields)
+      .from(posts)
+      .where(and(published, eq(posts.slug, slug)));
+    return post;
+  }
+
+  listPublished({ page, limit }: Pagination) {
+    return this.database.db.transaction(
+      async (tx) => {
+        const [{ total }] = await tx.select({ total: count() }).from(posts).where(published);
+        const items = await tx
+          .select(summaryFields)
+          .from(posts)
+          .where(published)
+          .orderBy(desc(posts.publishedAt), desc(posts.id))
+          .limit(limit)
+          .offset((page - 1) * limit);
+        return { items, total };
+      },
+      { isolationLevel: "repeatable read", accessMode: "read only" },
+    );
+  }
+
+  withLockedPost<T>(
+    id: string,
+    operation: (post: PostRecord | undefined, tx: PostsTransaction) => Promise<T>,
+  ) {
+    return this.database.db.transaction(
+      async (tx) => {
+        const [post] = await tx
+          .select(detailFields)
+          .from(posts)
+          .where(eq(posts.id, id))
+          .for("update");
+        return operation(post, tx);
+      },
+      { isolationLevel: "read committed" },
+    );
+  }
+
+  async updateDraft(
+    tx: PostsTransaction,
+    id: string,
+    { title, summary, body }: UpdateDraft,
+  ): Promise<PostRecord | undefined> {
+    const [post] = await tx
+      .update(posts)
+      .set({ title, summary, body, updatedAt: writeTime })
+      .where(and(eq(posts.id, id), eq(posts.status, "draft")))
+      .returning(detailFields);
+    return post;
+  }
+
+  async deleteDraft(tx: PostsTransaction, id: string): Promise<{ id: string } | undefined> {
+    const [deleted] = await tx
+      .delete(posts)
+      .where(and(eq(posts.id, id), eq(posts.status, "draft")))
+      .returning({ id: posts.id });
+    return deleted;
+  }
+
+  async publishDraft(tx: PostsTransaction, id: string): Promise<PostRecord | undefined> {
+    const [post] = await tx
+      .update(posts)
+      .set({ status: "published", updatedAt: writeTime, publishedAt: writeTime })
+      .where(and(eq(posts.id, id), eq(posts.status, "draft")))
+      .returning(detailFields);
+    return post;
+  }
+
+  async unpublishPost(tx: PostsTransaction, id: string): Promise<PostRecord | undefined> {
+    const [post] = await tx
+      .update(posts)
+      .set({ status: "draft", updatedAt: writeTime, publishedAt: null })
+      .where(and(eq(posts.id, id), published))
+      .returning(detailFields);
+    return post;
+  }
+}

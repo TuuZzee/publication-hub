@@ -1,6 +1,6 @@
 # Publishing Hub
 
-Publishing Hub is a TypeScript publishing service for a single administrator and anonymous readers. The repository slug is `publication-hub`. M0 established the workspace, PostgreSQL sessions, same-origin routing, browser localization, and the test infrastructure. M1 PR-04 adds the domain schema, shared API contracts, standard errors, and generated OpenAPI.
+Publishing Hub is a TypeScript publishing service for a single administrator and anonymous readers. The repository slug is `publication-hub`. M0 established the workspace, PostgreSQL sessions, same-origin routing, browser localization, and the test infrastructure. M1 PR-04 established the domain schema, shared contracts, standard errors, and OpenAPI. PR-05 adds the post lifecycle and published-only public reads.
 
 ## Getting started
 
@@ -28,7 +28,7 @@ pnpm build
 pnpm --filter @publication-hub/api start
 ```
 
-The API defaults to `HOST=127.0.0.1` and `PORT=4000`. Set `HOST=0.0.0.0` for a container listener. If `DATABASE_URL` is set, apply migrations first, configure a signing secret and public origin, and then start the API. Development liveness can run without a database or signing secret.
+The API defaults to `HOST=127.0.0.1` and `PORT=4000`. Set `HOST=0.0.0.0` for a container listener. If `DATABASE_URL` is set, apply migrations first, configure a signing secret and public origin, and then start the API. Development liveness can run without a database or signing secret. The post endpoints require a migrated PostgreSQL database. Use `LOG_LEVEL` to set NestJS logging to `error`, `warn`, `info`, or `debug`. Development defaults to `info`, and production and tests default to `warn`.
 
 ### Routing and sessions
 
@@ -56,6 +56,17 @@ The development database listens on `127.0.0.1:54329` by default and keeps its d
 
 `pnpm db:generate` generates migrations from [the API schema](apps/api/src/database/schema.ts). Review the SQL and migration metadata before committing them. The first migration initializes the Drizzle journal. The second creates `public.user_sessions` for `connect-pg-simple`. The third migration, `0002_domain_schema`, creates `posts` and `admin_users` and preserves existing sessions. PostgreSQL serializes migration runs against the same database. Repeating `pnpm db:migrate` is safe. Run migrations explicitly before starting an API that needs the updated schema.
 
+## Public posts
+
+- `GET /api/posts?page=1&limit=10` returns published summaries and pagination metadata, ordered by publication time and ID descending. The total counts published posts only.
+- `GET /api/posts/:slug` returns a published post with its full Markdown body. A draft or unknown slug returns `POST_NOT_FOUND` with HTTP 404. A malformed slug returns `VALIDATION_FAILED` with HTTP 400.
+
+Both endpoints return `Cache-Control: no-store`. Each list request reads its count and rows from a single database snapshot. Page offsets may shift between requests when publication changes.
+
+`PostsRepository` owns SQL and row locks. `PostsService` validates draft input, enforces lifecycle rules, and serializes responses. To edit, delete, publish, or unpublish a post, an internal caller supplies the last-seen `updatedAt`. The service checks it and the starting status while holding a PostgreSQL row lock. A stale write returns `POST_STATE_CONFLICT`; callers should reload before retrying. A missing row returns `POST_NOT_FOUND`.
+
+Drafts can be edited, deleted, or published. Published posts must be unpublished before editing or deleting them. Unpublishing clears `publishedAt`, and republishing sets a new publication time. Updates and transitions advance `updatedAt` to the later of current database time at millisecond precision and the previous timestamp plus one millisecond. This can put the timestamp slightly ahead of wall time under rapid writes. Mutation methods are internal until PR-06.
+
 ## API contracts and OpenAPI
 
 `packages/contracts` exports strict Zod schemas for creating and updating drafts, reading and listing posts, pagination, and the safe administrator identity. Drafts use lowercase ASCII slugs with single hyphens between groups. An omitted update field keeps its existing value. Set `summary: null` to clear it. Responses use camelCase keys and UTC timestamps with milliseconds.
@@ -64,14 +75,14 @@ Pagination accepts canonical decimal query strings. Omit `page` or `limit` for d
 
 The API returns `{ error: { code, message, requestId } }` for errors, with optional allowlisted validation issues. The server assigns a fresh UUID to each API request and sends it as `X-Request-Id`. The web app maps error codes to English or Korean messages and uses a localized fallback for unknown codes.
 
-Build the API and export OpenAPI 3.1 as JSON. The specification documents `GET /api/health/live` and includes the shared contract schemas as reusable components.
+Build the API and export OpenAPI 3.1 as JSON. The specification documents `GET /api/health/live`, `GET /api/posts`, and `GET /api/posts/{slug}` and includes the shared contracts as reusable schemas.
 
 ```sh
 pnpm build
 node apps/api/dist/openapi/main.js > /tmp/publication-hub-openapi.json
 ```
 
-The generator uses Zod's JSON Schema conversion, and an API unit test validates the resulting document. The only documented route is the liveness endpoint.
+The generator uses Zod's JSON Schema conversion, and an API unit test validates the resulting document. The post documentation includes pagination and slug parameters, the error envelope, and cache and request-ID headers.
 
 ## Tests
 
@@ -122,4 +133,4 @@ M0 PR-03 pins `express-session` `1.19.0`, `connect-pg-simple` `10.0.0`, and `nex
 | [ADRs](docs/adr/)                                  | Accepted architectural decisions                                             |
 | [AGENTS.md](AGENTS.md)                             | Repository-wide instructions for automated coding assistants                 |
 
-M1 PR-05 adds published-post reads and post lifecycle services using these contracts and database invariants.
+M1 PR-06 will add protected administrator endpoints that call the post lifecycle service.

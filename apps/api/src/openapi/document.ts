@@ -10,6 +10,7 @@ import {
   PostListItemSchema,
   PostListSchema,
   PostSchema,
+  PostSlugSchema,
   PostStatusSchema,
   UpdateDraftSchema,
 } from "@publication-hub/contracts";
@@ -26,6 +27,14 @@ export function createOpenApiDocument() {
     description: "Server-generated request identifier.",
     schema: { type: "string", format: "uuid" },
   };
+  const postHeaders = {
+    "X-Request-Id": requestId,
+    "Cache-Control": {
+      description: "Responses must not be stored by caches.",
+      schema: { const: "no-store" },
+    },
+  };
+  const error = { $ref: "#/components/responses/ApiError" };
   return {
     openapi: "3.1.0",
     info: { title: "Publishing Hub API", version: "0.1.0" },
@@ -46,12 +55,63 @@ export function createOpenApiDocument() {
           },
         },
       },
+      "/api/posts": {
+        get: {
+          operationId: "listPublishedPosts",
+          summary: "List published post summaries",
+          description:
+            "Sorts by publication time and ID descending. The total counts published posts only. Pages beyond the results are empty. Extra or repeated query parameters are invalid.",
+          parameters: ["page", "limit"].map((name) => ({
+            name,
+            in: "query",
+            required: false,
+            schema: { $ref: `#/components/schemas/PaginationQuery/properties/${name}` },
+          })),
+          responses: {
+            "200": {
+              description: "Published post summaries and pagination metadata",
+              headers: postHeaders,
+              content: {
+                "application/json": { schema: { $ref: "#/components/schemas/PostList" } },
+              },
+            },
+            "400": error,
+            "500": error,
+          },
+        },
+      },
+      "/api/posts/{slug}": {
+        get: {
+          operationId: "getPublishedPost",
+          summary: "Read a published post",
+          description:
+            "Includes the full Markdown body. Draft and missing slugs return the same 404 error.",
+          parameters: [
+            {
+              name: "slug",
+              in: "path",
+              required: true,
+              schema: { $ref: "#/components/schemas/PostSlug" },
+            },
+          ],
+          responses: {
+            "200": {
+              description: "Published post detail",
+              headers: postHeaders,
+              content: { "application/json": { schema: { $ref: "#/components/schemas/Post" } } },
+            },
+            "400": error,
+            "404": error,
+            "500": error,
+          },
+        },
+      },
     },
     components: {
       responses: {
         ApiError: {
           description: "Standard API error",
-          headers: { "X-Request-Id": requestId },
+          headers: postHeaders,
           content: {
             "application/json": { schema: { $ref: "#/components/schemas/ApiErrorResponse" } },
           },
@@ -63,6 +123,7 @@ export function createOpenApiDocument() {
         ApiErrorResponse: fromZod(ApiErrorResponseSchema),
         ApiValidationIssue: fromZod(ApiValidationIssueSchema),
         PostStatus: fromZod(PostStatusSchema),
+        PostSlug: fromZod(PostSlugSchema),
         CreateDraft: fromZod(CreateDraftSchema, "input"),
         UpdateDraft: fromZod(UpdateDraftSchema, "input"),
         Post: fromZod(PostSchema),
