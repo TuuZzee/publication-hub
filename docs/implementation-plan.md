@@ -2,7 +2,7 @@
 
 **Version:** 0.2  
 **Updated:** 2026-12-07  
-**Status:** M0 and M1 PR-04 through PR-06 are complete. PR-07 is the current slice.
+**Status:** M0 and M1 are complete. M2 PR-08 is the current slice.
 **Repository:** `publication-hub`  
 **References:** `docs/PRD.md`, `docs/technical-design.md`, `docs/adr/`
 
@@ -99,7 +99,7 @@ Clean clone + pinned tools + 72-hour policy + local DB + green CI smoke + same-o
 
 **Exit:** Browser session auth works end-to-end, and direct REST access cannot bypass protections.
 
-### PR-07: API hardening and documentation (current)
+### PR-07: API hardening and documentation (complete)
 
 **Deliver:**
 - Full API integration suite against fresh migrated PostgreSQL; OpenAPI/response contract checks.
@@ -111,11 +111,11 @@ Clean clone + pinned tools + 72-hour policy + local DB + green CI smoke + same-o
 
 ### M1 gate
 
-A new local admin can be provisioned securely; all post operations work by REST; direct unauthorized mutations and public draft queries fail; error codes and HTTP statuses are consistent. The M1 gate is satisfied in local verification. Review and PR CI remain pending. M4 verifies real TLS, Railway private networking, ingress forwarding, and API-local readiness in deployment.
+A new local admin can be provisioned securely; all post operations work by REST; direct unauthorized mutations and public draft queries fail; error codes and HTTP statuses are consistent. The M1 gate was satisfied in local verification. M4 verifies real TLS, Railway private networking, ingress forwarding, and API-local readiness in deployment.
 
 ## 5. M2 - Next.js public and admin interfaces
 
-### PR-08: Theme, client i18n, and public reader
+### PR-08: Theme, client i18n, and public reader (current)
 
 **Deliver:**
 - Portfolio-derived semantic palette in Tailwind CSS 4; shadcn/ui baseline and theme selector (System/Light/Dark).

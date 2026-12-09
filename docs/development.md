@@ -1,6 +1,6 @@
 # Development guide
 
-Publishing Hub is a TypeScript publishing service for a single administrator and anonymous readers. The repository slug is `publication-hub`. M0 established the workspace, PostgreSQL sessions, same-origin routing, browser localization, and the test infrastructure. M1 PR-04 established the domain schema, shared contracts, standard errors, and OpenAPI. PR-06 completed the authenticated administrator API. PR-07 adds structured diagnostics, private database readiness, and opt-in local API docs.
+Publishing Hub is a TypeScript publishing service for a single administrator and anonymous readers. The repository slug is `publication-hub`. M0 established the workspace, PostgreSQL sessions, same-origin routing, browser localization, and the test infrastructure. M1 PR-04 established the domain schema, shared contracts, standard errors, and OpenAPI. PR-06 completed the authenticated administrator API. M1 concluded with structured diagnostics, private database readiness, and opt-in local API docs. M2 PR-08 adds the public reader.
 
 ## Getting started
 
@@ -56,7 +56,17 @@ The development database listens on `127.0.0.1:54329` by default and keeps its d
 
 `pnpm db:generate` generates migrations from [the API schema](../apps/api/src/database/schema.ts). Review the SQL and migration metadata before committing them. The first migration initializes the Drizzle journal. The second creates `public.user_sessions` for `connect-pg-simple`. The third migration, `0002_domain_schema`, creates `posts` and `admin_users` and preserves existing sessions. PostgreSQL serializes migration runs against the same database. Repeating `pnpm db:migrate` is safe. Run migrations explicitly before starting an API that needs the updated schema.
 
-## Public posts
+## Public reader
+
+Visit [the local reader](http://127.0.0.1:3000/) after starting PostgreSQL, applying the migrations, and running the API and web app as described above. Use `pnpm db:seed` for optional fictional content. The list is at `/` and accepts the same `page` and `limit` parameters as the public API. Published articles are at `/posts/[slug]`. Invalid pagination, out-of-range pages, an empty publication list, and an unavailable API each have distinct feedback.
+
+The server-only reader uses `API_INTERNAL_ORIGIN` to read the NestJS API anonymously with `cache: "no-store"` and redirects disabled. It validates shared response schemas and requires published entries. Article metadata and its page share a request-scoped read. The API still controls publication visibility. Fresh loads see the current state. Reader links disable prefetch and show a localized pending indicator during navigation. Direct requests deliver complete HTML for readers with JavaScript disabled. Browser back/forward history may retain previously rendered content.
+
+The reader maps the portfolio palette to local Tailwind and shadcn/ui variables. See the palette in the [technical design](technical-design.md#10-design-system-from-portfolio). The header offers System, Light, and Dark. System follows OS changes and remains usable through CSS in a JavaScript-disabled browser. An explicit theme is stored independently from language. The English interface renders on the server, then the browser applies a saved language choice, a supported browser preference, or English. Dates use UTC. Switching languages preserves the URL and authored Markdown.
+
+`react-markdown` renders CommonMark on the server with raw HTML disabled. Links permit HTTP, HTTPS, and relative destinations. External links have `noopener noreferrer`. Images allow HTTPS and relative sources, load directly in the browser, and suppress referral information. The URL policy rejects executable schemes, protocol-relative URLs, and obfuscated scheme prefixes.
+
+### Public API
 
 - `GET /api/posts?page=1&limit=10` returns published summaries and pagination metadata, ordered by publication time and ID descending. The total counts published posts only.
 - `GET /api/posts/:slug` returns a published post with its full Markdown body. A draft or unknown slug returns `POST_NOT_FOUND` with HTTP 404. A malformed slug returns `VALIDATION_FAILED` with HTTP 400.
@@ -114,7 +124,7 @@ Request records use registered route templates or an unmatched marker. A disconn
 
 NestJS sends `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and a server-generated `X-Request-Id`. Post, session, health, documentation, and error responses use `Cache-Control: no-store`. JSON bodies have a 640 KiB limit to accommodate escaped Unicode Markdown within the 50,000-character schema bound. Node applies its HTTP header limit before the API receives the request. Shared schemas continue to bound login inputs, pagination and path parameters.
 
-Malformed JSON returns 400 with `VALIDATION_FAILED`. An over-limit body retains 413 with the same code. Framework client rejections without a specific mapping use `REQUEST_REJECTED` and retain their HTTP status. An unregistered route or method returns 404 with `NOT_FOUND`. Unexpected server failures return 500 with `INTERNAL_ERROR`. The API stores and returns Markdown as text. PR-08 must safely render it, with raw HTML and scripts disabled and unsafe link schemes rejected.
+Malformed JSON returns 400 with `VALIDATION_FAILED`. An over-limit body retains 413 with the same code. Framework client rejections without a specific mapping use `REQUEST_REJECTED` and retain their HTTP status. An unregistered route or method returns 404 with `NOT_FOUND`. Unexpected server failures return 500 with `INTERNAL_ERROR`. The API stores and returns Markdown as text. The public reader applies the Markdown policy above.
 
 ## Tests
 
@@ -135,7 +145,7 @@ docker compose stop db-test
 
 The test service defaults to `127.0.0.1:54330` and stores its data in memory. Use the dedicated `publication_hub_test` database and role in `TEST_DATABASE_URL`. The harness refuses overlapping development configuration and creates fresh databases from PostgreSQL's `template0` for integration suites. It drops them after use. Keep the test service disposable.
 
-Playwright starts the production web build on port 3100 and the test NestJS entrypoint on port 4100. It supplies an ephemeral signing secret and enables the SSR fixture only on the primary web test server. A second web test server on port 3101 verifies that the SSR route is disabled. The browser checks exercise liveness through Next.js, the cookie and CSRF roundtrip, SSR replay denial, English/Korean language selection, same-origin Swagger, and public denial of readiness.
+Playwright starts the production web build on port 3100 and the test NestJS entrypoint on port 4100. It supplies an ephemeral signing secret and seeds deterministic reader posts and a separate administrator in isolated PostgreSQL. The fixture-disabled web server on port 3101 reads a separate empty PostgreSQL fixture behind NestJS on port 4101. The web server on port 3102 exercises an unavailable upstream. Browser coverage includes the public article and pagination flows, Markdown safety, theme and locale preferences, plus the established rewrite, session, CSRF, Swagger, and readiness checks.
 
 The PR workflow runs `pnpm check`, starts and migrates the Compose test database, runs integration tests, installs Chromium with `pnpm exec playwright install --with-deps chromium`, and runs the smoke tests.
 
@@ -144,6 +154,8 @@ The PR workflow runs `pnpm check`, starts and migrates the Compose test database
 Run `pnpm audit:deps` during dependency updates and regular maintenance. Review and track reported advisories. Prefer an exact, compatible patched version that meets the 72-hour release-age policy. Review the lockfile changes and run a frozen install and the relevant checks before merging.
 
 The persistence pins are Drizzle ORM `0.45.4`, Drizzle Kit `0.31.11`, `pg` and `@types/pg` `8.23.1`, and Playwright `1.65.2`. The API uses the existing Vitest `5.1.2` pin. Compose uses [PostgreSQL 18.7 on Bookworm](https://hub.docker.com/_/postgres). Drizzle Kit loads TypeScript through `tsx`. The workspace removes its unused legacy loader dependency, which otherwise resolves an advisory-affected esbuild. Install scripts are allowed for the pinned esbuild, Parcel Watcher, and SWC versions in the graph. Recheck the override when upgrading Drizzle Kit. [Drizzle Kit loader change](https://github.com/drizzle-team/drizzle-orm/blob/main/changelogs/drizzle-kit/0.31.10.md)
+
+PR-08 pins `next-themes` `0.4.6` and `react-markdown` `10.1.0`. The reader UI primitives are owned locally and configured in `apps/web/components.json`.
 
 M0 PR-03 pins `express-session` `1.19.0`, `connect-pg-simple` `10.0.0`, and `next-intl` `4.16.3`. The full lockfile remains subject to the 72-hour release-age policy.
 

@@ -5,6 +5,7 @@ import { ConfigurationError, readListenConfig } from "./config.ts";
 import { DatabaseService } from "./database/database.module.ts";
 import { applyMigrations } from "./database/migrations.ts";
 import { createIsolatedDatabase } from "./database/test-database.ts";
+import { prepareReaderFixture } from "./session/reader-fixture.ts";
 import { SessionFixtureController } from "./session/fixture.controller.ts";
 
 async function startFixture() {
@@ -31,13 +32,13 @@ async function startFixture() {
 
   try {
     await applyMigrations(database);
+    const db = new DatabaseService(database);
+    if (process.env.PH_E2E_READER_FIXTURE === "1") {
+      await prepareReaderFixture(database.db);
+    }
     const { PH_E2E_ADMIN_EMAIL, PH_E2E_ADMIN_PASSWORD } = process.env;
     if (PH_E2E_ADMIN_EMAIL && PH_E2E_ADMIN_PASSWORD) {
-      await provisionAdmin(
-        new AdminRepository(new DatabaseService(database)),
-        PH_E2E_ADMIN_EMAIL,
-        PH_E2E_ADMIN_PASSWORD,
-      );
+      await provisionAdmin(new AdminRepository(db), PH_E2E_ADMIN_EMAIL, PH_E2E_ADMIN_PASSWORD);
     }
     app = await createApi(database.url, process.env, SessionFixtureController);
     await app.listen(port, host);

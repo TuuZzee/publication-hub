@@ -10,29 +10,21 @@ import {
   type ReactNode,
 } from "react";
 
-const messages = {
-  en: { home: { welcome: "Welcome to Publishing Hub", language: "Language" } },
-  ko: { home: { welcome: "퍼블리싱 허브에 오신 것을 환영합니다", language: "언어" } },
-};
+import { messages, resolveLocale, type Locale } from "./messages";
 
-type Locale = keyof typeof messages;
 const storageKey = "publishing-hub.locale";
 const LocaleContext = createContext<(locale: Locale) => void>(() => {});
 
 function browserLocale(): Locale {
+  let saved: string | null = null;
   try {
-    const saved = localStorage.getItem(storageKey);
-    if (saved === "en" || saved === "ko") return saved;
+    saved = localStorage.getItem(storageKey);
   } catch {
     // Browser storage can be unavailable in restricted contexts.
   }
 
   const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
-  for (const language of languages) {
-    const code = language?.toLowerCase().split("-")[0];
-    if (code === "en" || code === "ko") return code;
-  }
-  return "en";
+  return resolveLocale(saved, languages);
 }
 
 function subscribe(callback: () => void) {

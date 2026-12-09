@@ -4,6 +4,8 @@ import { defineConfig, devices } from "@playwright/test";
 const webOrigin = "http://127.0.0.1:3100";
 const apiOrigin = "http://127.0.0.1:4100";
 const fixtureDisabledOrigin = "http://127.0.0.1:3101";
+const unavailableOrigin = "http://127.0.0.1:3102";
+const emptyApiOrigin = "http://127.0.0.1:4101";
 process.env.PH_E2E_ADMIN_EMAIL = "browser-admin@example.test";
 process.env.PH_E2E_ADMIN_PASSWORD ??= randomBytes(32).toString("base64url");
 
@@ -28,8 +30,20 @@ export default defineConfig({
     {
       name: "Next.js (fixture disabled)",
       command: "pnpm --filter @publication-hub/web start --hostname 127.0.0.1 --port 3101",
-      env: { ...webEnv, ENABLE_SESSION_FIXTURE: "0" },
+      env: {
+        API_INTERNAL_ORIGIN: emptyApiOrigin,
+        PUBLIC_BASE_URL: fixtureDisabledOrigin,
+        ENABLE_SESSION_FIXTURE: "0",
+      },
       url: fixtureDisabledOrigin,
+      timeout: 60_000,
+      reuseExistingServer: false,
+    },
+    {
+      name: "Next.js (API unavailable)",
+      command: "pnpm --filter @publication-hub/web start --hostname 127.0.0.1 --port 3102",
+      env: { API_INTERNAL_ORIGIN: "http://127.0.0.1:1", PUBLIC_BASE_URL: unavailableOrigin },
+      port: 3102,
       timeout: 60_000,
       reuseExistingServer: false,
     },
@@ -39,6 +53,7 @@ export default defineConfig({
       env: {
         NODE_ENV: "test",
         ENABLE_API_DOCS: "true",
+        PH_E2E_READER_FIXTURE: "1",
         HOST: "127.0.0.1",
         PORT: "4100",
         PUBLIC_BASE_URL: webOrigin,
@@ -52,6 +67,25 @@ export default defineConfig({
       reuseExistingServer: false,
       gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
     },
+    {
+      name: "NestJS (empty reader)",
+      command: "pnpm --filter @publication-hub/api start:fixture",
+      env: {
+        NODE_ENV: "test",
+        HOST: "127.0.0.1",
+        PORT: "4101",
+        PUBLIC_BASE_URL: fixtureDisabledOrigin,
+        SESSION_SECRET: randomBytes(32).toString("base64url"),
+        TRUSTED_PROXY_IP: "",
+        PH_E2E_READER_FIXTURE: "",
+        PH_E2E_ADMIN_EMAIL: process.env.PH_E2E_ADMIN_EMAIL,
+        PH_E2E_ADMIN_PASSWORD: process.env.PH_E2E_ADMIN_PASSWORD,
+      },
+      url: `${emptyApiOrigin}/api/health/live`,
+      timeout: 60_000,
+      reuseExistingServer: false,
+      gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
+    },
   ],
-  metadata: { apiOrigin, fixtureDisabledOrigin },
+  metadata: { apiOrigin, emptyApiOrigin, fixtureDisabledOrigin, unavailableOrigin },
 });
