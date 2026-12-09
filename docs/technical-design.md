@@ -4,7 +4,7 @@
 **Updated:** 2026-12-07  
 **Source requirements:** `docs/PRD.md`  
 **Repository:** `publication-hub`  
-**Status:** M0 and M1 PR-04 are complete. M1 PR-05 completed public reads and the internal lifecycle. M1 PR-06 implements administrator authentication and the protected post API.
+**Status:** M0 and M1 PR-04 are complete. M1 PR-05 completed public reads and the internal lifecycle. M1 PR-06 completed administrator authentication and the protected post API. PR-07 verifies and hardens the M1 backend locally.
 
 ## 1. Accepted architecture decisions
 
@@ -163,7 +163,8 @@ All browser calls use `/api/*` on the web origin; NestJS implements the same rou
 | `POST /api/admin/posts/:id/unpublish` | Admin + CSRF | Unpublish |
 | `POST /api/integrations/drafts` | Scoped bearer | Create draft only, same PostsService |
 | `GET /api/health/live` | None | No-sensitive-detail liveness |
-| `GET /api/health/ready` | Internal | Database readiness |
+| `GET /internal/health/ready` | API loopback only | Database readiness |
+| `GET /api/openapi.json`, `GET /api/docs` | Local opt-in only | Generated OpenAPI and self-hosted Swagger UI |
 
 `GET` never mutates data. Public list sorting is `publishedAt DESC, id DESC`. Normalized API DTOs use camelCase; database columns use snake_case. Validate title/slug/summary/body and pagination with shared Zod schemas. If invalid data reaches an ORM exception, only a safe application code is returned.
 
@@ -200,7 +201,7 @@ For `VALIDATION_FAILED`, `error.issues` can contain a nonempty array of strict o
 | 500 | `INTERNAL_ERROR` | Unexpected failure; generic response only |
 | 503 | `SERVICE_UNAVAILABLE` | Dependence unavailable, only if appropriate |
 
-The global Nest filter handles controller, parser, routing, and session middleware errors. It maps only named PostgreSQL constraints with an explicit application meaning. Unknown unique constraint failures remain internal errors. Server-side failure logs include the safe code and request ID.
+The global Nest filter handles controller, parser, routing, and session middleware errors. It maps only named PostgreSQL constraints with an explicit application meaning. Unknown unique constraint failures remain internal errors. Server-side failure logs include the safe code, HTTP status, route template, request ID, and error category. Unmapped framework 4xx statuses use `REQUEST_REJECTED` and keep their HTTP status. Parser and schema failures keep the established `VALIDATION_FAILED` response.
 
 Localized client messages are keyed by error **code** (`en` and `ko`). MCP preserves the machine-readable code (for example in structured tool error data or a stable text prefix) and returns `isError: true` when appropriate. Unknown codes use a generic translated fallback; server English `message` remains sanitized for API consumers and does not represent localization.
 
@@ -221,7 +222,7 @@ M0 exercises a separate loopback-only API fixture and a gated SSR page. SSR forw
 
 HTTPS checks cover cookie attributes, exact trusted socket peers, and rejection of unexpected Origin, Fetch Metadata, and protocol headers. Before enabling proxy trust in deployment, require the TLS ingress to overwrite client-supplied forwarding headers and block origin bypass. A real HTTPS browser roundtrip remains a deployment verification task.
 
-Login and session status return a safe administrator identity and session-bound CSRF token when authenticated. Anonymous status is explicitly unauthenticated and creates no persistent session. Successful login regenerates the ID and rotates CSRF state. Authorization rechecks the stored administrator on every protected request. The shared limiter is process-local and holds no IP, email, or credential records. Operational commands and the documented local verification limits are in the [development guide](development.md).
+Login and session status return a safe administrator identity and session-bound CSRF token when authenticated. Anonymous status is explicitly unauthenticated and creates no persistent session. Successful login regenerates the ID and rotates CSRF state. Authorization rechecks the stored administrator on every protected request. The process-local limiter keeps up to 256 socket-peer windows plus one overflow window, and caps concurrent credential checks process-wide. Clients sharing a relay share its budget until the ingress is verified for per-browser identity. Operational commands and the documented local verification limits are in the [development guide](development.md).
 
 Administrator listing uses the shared summary and pagination DTOs with `updatedAt DESC, id DESC` ordering. The protected PATCH, DELETE, publish, and unpublish routes pass `X-Expected-Updated-At` into the existing post service after validating the timestamp. Creating a draft uses the same service without a revision precondition.
 
@@ -293,9 +294,11 @@ Verified source: https://github.com/TuuZzee/portfolio/blob/main/src/styles/globa
 - Set `Cache-Control: no-store` for post API reads and session endpoints; use dynamic/no-store rendering for public content and admin pages. Avoid CDN caching of HTML/post responses.
 - Publicly unreadable drafts and newly unpublished posts must return 404 on the **next fresh request**. Browser back/forward history may still show prior client-held data; ensure new network reads never return it.
 - Use structured logs with a request ID, route, method, outcome, duration and redaction. Avoid logging cookies, bearer tokens, passwords or full draft bodies.
-- NestJS uses `LOG_LEVEL` with `error`, `warn`, `info`, or `debug`. Development defaults to `info`. Production and tests default to `warn`. Structured request logging is planned for PR-07.
-- Expose `/api/health/live` without sensitive internals; readiness checks should be private and include DB connectivity.
-- Environment variables: `DATABASE_URL`, local-only `TEST_DATABASE_URL`, `SESSION_SECRET`, `PUBLIC_BASE_URL`, `API_INTERNAL_ORIGIN` (web build and server), optional `TRUSTED_PROXY_IP`, `HOST`, `PORT`, MCP client API origin/token as needed. Add `.env.example` with dummy labels, not real values.
+- NestJS emits production JSON and human-readable development logs. `LOG_LEVEL` supports `error`, `warn`, `info`, and `debug`. Development defaults to `info`, and production and tests default to `warn`. Request completions are informational. Debug adds correlated database operation names and timing without SQL or its values.
+- Public `/api/health/live` stays independent of PostgreSQL. Private `/internal/health/ready` probes PostgreSQL only from API-local loopback and is outside the Next.js rewrite. [ADR-009](adr/ADR-009-private-readiness.md)
+- Serve Swagger UI and OpenAPI JSON only with explicit non-production opt-in. Production rejects `ENABLE_API_DOCS=true`. Health, docs, post, session and error responses use `no-store`.
+- Serve JSON with `nosniff` and `no-referrer`. The body parser limits JSON to 640 KiB and shared schemas bound individual inputs. The API preserves Markdown as text. PR-08 owns safe rendering and rejects raw HTML execution and unsafe link schemes.
+- Environment variables: `DATABASE_URL`, local-only `TEST_DATABASE_URL`, `SESSION_SECRET`, `PUBLIC_BASE_URL`, `API_INTERNAL_ORIGIN` (web build and server), optional `TRUSTED_PROXY_IP`, `ENABLE_API_DOCS` (non-production), `HOST`, `PORT`, MCP client API origin/token as needed. Add `.env.example` with dummy labels, not real values.
 - Deploy web, API and PostgreSQL on Railway only after a successful local setup and provider verification. The web is public; API/database are private. Deploy migrations explicitly and test rollback/runbook behavior. Choose controlled deployment after CI, rather than automatic release on unreviewed PRs.
 
 Reference: https://docs.railway.com/networking/private-networking

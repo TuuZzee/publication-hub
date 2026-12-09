@@ -1,6 +1,6 @@
 # Publishing Hub
 
-Publishing Hub is a Markdown publishing service for one administrator and public readers. The current milestone covers published REST reads, PostgreSQL-backed administrator sessions, and the protected post lifecycle API. The public and administrator interfaces follow in M2.
+Publishing Hub is a Markdown publishing service for one administrator and public readers. The M1 backend covers published REST reads, PostgreSQL-backed administrator sessions, the protected post lifecycle API, and operational diagnostics. The public and administrator interfaces follow in M2.
 
 ## Stack
 
@@ -61,7 +61,7 @@ pnpm exec playwright install chromium
 pnpm test:e2e
 ```
 
-Export OpenAPI after a build with `node apps/api/dist/openapi/main.js`.
+Set `ENABLE_API_DOCS=true` locally to browse Swagger UI at `/api/docs` and OpenAPI JSON at `/api/openapi.json`. Export the same spec after a build with `node apps/api/dist/openapi/main.js`.
 
 ## Documentation
 

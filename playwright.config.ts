@@ -38,6 +38,7 @@ export default defineConfig({
       command: "pnpm --filter @publication-hub/api start:fixture",
       env: {
         NODE_ENV: "test",
+        ENABLE_API_DOCS: "true",
         HOST: "127.0.0.1",
         PORT: "4100",
         PUBLIC_BASE_URL: webOrigin,

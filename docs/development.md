@@ -1,6 +1,6 @@
 # Development guide
 
-Publishing Hub is a TypeScript publishing service for a single administrator and anonymous readers. The repository slug is `publication-hub`. M0 established the workspace, PostgreSQL sessions, same-origin routing, browser localization, and the test infrastructure. M1 PR-04 established the domain schema, shared contracts, standard errors, and OpenAPI. PR-06 makes the post lifecycle available through the authenticated administrator API.
+Publishing Hub is a TypeScript publishing service for a single administrator and anonymous readers. The repository slug is `publication-hub`. M0 established the workspace, PostgreSQL sessions, same-origin routing, browser localization, and the test infrastructure. M1 PR-04 established the domain schema, shared contracts, standard errors, and OpenAPI. PR-06 completed the authenticated administrator API. PR-07 adds structured diagnostics, private database readiness, and opt-in local API docs.
 
 ## Getting started
 
@@ -65,7 +65,7 @@ Both endpoints return `Cache-Control: no-store`. Each list request reads its cou
 
 `PostsRepository` owns SQL and row locks. `PostsService` validates draft input, enforces lifecycle rules, and serializes responses. To edit, delete, publish, or unpublish a post, an internal caller supplies the last-seen `updatedAt`. The service checks it and the starting status while holding a PostgreSQL row lock. A stale write returns `POST_STATE_CONFLICT`; callers should reload before retrying. A missing row returns `POST_NOT_FOUND`.
 
-Drafts can be edited, deleted, or published. Published posts must be unpublished before editing or deleting them. Unpublishing clears `publishedAt`, and republishing sets a new publication time. Updates and transitions advance `updatedAt` to the later of current database time at millisecond precision and the previous timestamp plus one millisecond. This can put the timestamp slightly ahead of wall time under rapid writes. Mutation methods are internal until PR-06.
+Drafts can be edited, deleted, or published. Published posts must be unpublished before editing or deleting them. Unpublishing clears `publishedAt`, and republishing sets a new publication time. Updates and transitions advance `updatedAt` to the later of current database time at millisecond precision and the previous timestamp plus one millisecond. This can put the timestamp slightly ahead of wall time under rapid writes. The protected administrator API exposes these mutations.
 
 ## API contracts and OpenAPI
 
@@ -75,14 +75,46 @@ Pagination accepts canonical decimal query strings. Omit `page` or `limit` for d
 
 The API returns `{ error: { code, message, requestId } }` for errors, with optional allowlisted validation issues. The server assigns a fresh UUID to each API request and sends it as `X-Request-Id`. The web app maps error codes to English or Korean messages and uses a localized fallback for unknown codes.
 
-Build the API and export OpenAPI 3.1 as JSON. The specification documents `GET /api/health/live`, `GET /api/posts`, and `GET /api/posts/{slug}` and includes the shared contracts as reusable schemas.
+Build the API and export OpenAPI 3.1 as JSON. The specification covers production liveness, public post reads, session authentication, and administrator post operations. It includes shared contracts as reusable schemas.
 
 ```sh
 pnpm build
 node apps/api/dist/openapi/main.js > /tmp/publication-hub-openapi.json
 ```
 
-The generator uses Zod's JSON Schema conversion, and an API unit test validates the resulting document. The post documentation includes pagination and slug parameters, the error envelope, and cache and request-ID headers.
+The generator uses Zod's JSON Schema conversion, and an API unit test validates the resulting document. Set `ENABLE_API_DOCS=true` in the local API environment and restart to serve Swagger UI at `/api/docs` and OpenAPI JSON at `/api/openapi.json`. Both URLs work through Next.js and directly on NestJS. Swagger's assets come from the pinned local package. The flag defaults to `false` and production startup rejects `true`. Private probes and test fixtures are excluded from the specification.
+
+### Logging and health
+
+Set `LOG_LEVEL` to `error`, `warn`, `info`, or `debug`. Development defaults to `info` and uses human-readable logging. Production uses newline-delimited JSON and defaults to `warn`, as do tests. Use `info` to enable request completion records. Find the response's `X-Request-Id` in the structured message to correlate a request with its safe error diagnostic and, at `debug`, timed database operations.
+
+```json
+{
+  "level": "log",
+  "timestamp": 1796774400000,
+  "context": "HttpRequest",
+  "message": {
+    "event": "http.request",
+    "requestId": "b0e1ac31-9c84-4cef-9227-c3544177742e",
+    "method": "GET",
+    "route": "/api/posts",
+    "status": 200,
+    "durationMs": 4.13,
+    "outcome": "success",
+    "interrupted": false
+  }
+}
+```
+
+Request records use registered route templates or an unmatched marker. A disconnect before headers uses a null status. Database debug records contain fixed operation names, timing, outcome, a request ID when available, and a broad failure category. Logs omit request values, headers, raw URLs, SQL, parameters, and raw exception details.
+
+`GET /api/health/live` is public and independent of PostgreSQL. Probe `GET /internal/health/ready` from the API's own loopback interface, for example with `curl -i http://127.0.0.1:4000/internal/health/ready`. It returns 200 on success or a sanitized 503 if PostgreSQL is unavailable. The API uses a read-only probe with a 1-second query timeout and the pool's 5-second connection/acquisition timeout. Forwarded requests and non-loopback peers receive 404. Next.js only rewrites `/api/*`. [Readiness ADR](adr/ADR-009-private-readiness.md)
+
+### Request and response safety
+
+NestJS sends `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and a server-generated `X-Request-Id`. Post, session, health, documentation, and error responses use `Cache-Control: no-store`. JSON bodies have a 640 KiB limit to accommodate escaped Unicode Markdown within the 50,000-character schema bound. Node applies its HTTP header limit before the API receives the request. Shared schemas continue to bound login inputs, pagination and path parameters.
+
+Malformed JSON returns 400 with `VALIDATION_FAILED`. An over-limit body retains 413 with the same code. Framework client rejections without a specific mapping use `REQUEST_REJECTED` and retain their HTTP status. An unregistered route or method returns 404 with `NOT_FOUND`. Unexpected server failures return 500 with `INTERNAL_ERROR`. The API stores and returns Markdown as text. PR-08 must safely render it, with raw HTML and scripts disabled and unsafe link schemes rejected.
 
 ## Tests
 
@@ -101,9 +133,9 @@ pnpm test:e2e
 docker compose stop db-test
 ```
 
-The test service defaults to `127.0.0.1:54330` and stores its data in memory. Use the dedicated `publication_hub_test` database and role in `TEST_DATABASE_URL`. The harness refuses overlapping development configuration and creates a fresh database from PostgreSQL's `template0` for the integration suite. It drops that database after the suite. Keep the test service disposable.
+The test service defaults to `127.0.0.1:54330` and stores its data in memory. Use the dedicated `publication_hub_test` database and role in `TEST_DATABASE_URL`. The harness refuses overlapping development configuration and creates fresh databases from PostgreSQL's `template0` for integration suites. It drops them after use. Keep the test service disposable.
 
-Playwright starts the production web build on port 3100 and the test NestJS entrypoint on port 4100. It supplies an ephemeral signing secret and enables the SSR fixture only on the primary web test server. A second web test server on port 3101 verifies that the SSR route is disabled. The browser checks exercise liveness through Next.js, the cookie and CSRF roundtrip, SSR replay denial, and English/Korean language selection.
+Playwright starts the production web build on port 3100 and the test NestJS entrypoint on port 4100. It supplies an ephemeral signing secret and enables the SSR fixture only on the primary web test server. A second web test server on port 3101 verifies that the SSR route is disabled. The browser checks exercise liveness through Next.js, the cookie and CSRF roundtrip, SSR replay denial, English/Korean language selection, same-origin Swagger, and public denial of readiness.
 
 The PR workflow runs `pnpm check`, starts and migrates the Compose test database, runs integration tests, installs Chromium with `pnpm exec playwright install --with-deps chromium`, and runs the smoke tests.
 
@@ -119,12 +151,12 @@ M0 PR-03 pins `express-session` `1.19.0`, `connect-pg-simple` `10.0.0`, and `nex
 
 Use `pnpm admin:bootstrap --email admin@example.test --password-stdin` after building and migrating. The CLI requires a pipe or redirected private input with exactly one password line. Use a unique password of 15 to 128 characters with at least one non-whitespace character. Repeated patterns are rejected. Protect any secret source supplying standard input. Provisioning normalizes the email, hashes with Argon2id, and serializes the single-account insert in PostgreSQL.
 
-`pnpm db:seed` explicitly creates a fictional published post and a draft on the loopback Compose development database. Existing slugs are skipped. The command preserves administrator accounts, sessions, and existing content. Bootstrapping the administrator is a separate command.
+`pnpm db:seed` explicitly creates a fictional published post and a draft on the loopback Compose development database. Each sample is inserted in a transaction with its initial publication when applicable, so an interrupted publication rolls back the draft and can be retried. A rerun preserves existing slugs, including edited records and any draft left by the older seed CLI. The command preserves administrator accounts, sessions, and existing content. Bootstrapping the administrator is a separate command.
 
 Login returns `{ authenticated: true, administrator: { id, email }, csrfToken }`. Session status returns that shape or `{ authenticated: false }`. Keep the CSRF token in application memory and send it as `X-CSRF-Token` on logout and administrator writes. The browser supplies the same public `Origin`. The API checks the existing Fetch Metadata protections when those headers are present. Logout returns 204 and destroys the stored session.
 
 Administrator list and detail endpoints are `GET /api/admin/posts` and `GET /api/admin/posts/:id`. Listing includes drafts and published summaries, ordered by `updatedAt DESC, id DESC`. Use the last-seen `updatedAt` as `X-Expected-Updated-At` on PATCH, DELETE, publish, and unpublish. Missing or malformed revisions fail with 400. Stale revisions return a conflict. All of these responses use `Cache-Control: no-store`.
 
-The single-administrator login limiter permits five failed or pending credential checks in a fixed 60-second window per API process. Successful checks release their attempt slot. The limit does not use email or forwarding headers. Clients share the budget, including behind the trusted reverse proxy. Restarting or scaling the API changes the effective limit, so reassess the strategy before running multiple instances.
+The login limiter permits five failed or pending checks per directly connected socket peer in a fixed 60-second window. Success refunds the attempt. The process allows five concurrent credential checks across all peers. It retains at most 256 peer windows, reclaims expired entries when admitting new peers, and uses one shared overflow window for excess or unidentified peers. Browser traffic from a single Next.js proxy shares that proxy's budget. The limiter ignores forwarding headers and email addresses. Validate the actual ingress path before relying on per-browser identification, and revisit the process-local design before scaling out.
 
-Playwright creates a fresh PostgreSQL database and a random administrator password for the browser run. The existing fixture server is loopback-only and test-only. Run a production HTTPS browser smoke test at the actual trusted ingress before deployment. Local integration tests use simulated protocol and socket peer checks.
+Playwright creates a fresh PostgreSQL database and a random administrator password for the browser run. The existing fixture server is loopback-only and test-only. Production requires a reachable `DATABASE_URL`, a random `SESSION_SECRET`, an HTTPS `PUBLIC_BASE_URL`, and `ENABLE_API_DOCS=false`. Configure `API_INTERNAL_ORIGIN` for the Next.js build and server. Set `TRUSTED_PROXY_IP` only to the immediate proxy's literal IP after confirming that it replaces client-supplied forwarding headers. M4 needs to verify Railway private networking, the API-local readiness probe, proxy behavior, and the browser login/logout roundtrip over real TLS with the Secure, HttpOnly, SameSite=Lax, host-only `__Host-ph.sid` cookie. Local tests simulate HTTPS and exercise the real loopback rewrite.

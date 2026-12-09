@@ -16,3 +16,5 @@ allowBuilds:
   "esbuild@0.28.2": true
   "@parcel/watcher@2.6.0": true
   "@swc/core@1.16.30": true
+  # Swagger UI assets do not require install-time telemetry.
+  "@scarf/scarf@1.4.0": false

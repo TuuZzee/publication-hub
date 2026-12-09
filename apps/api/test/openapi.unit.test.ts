@@ -60,6 +60,7 @@ it("retains strict input fields, bounds, defaults and response-only fields in th
     },
   });
   expect(schemas.AdminUser.properties).not.toHaveProperty("passwordHash");
+  expect(schemas.ApiErrorCode.enum).toContain("REQUEST_REJECTED");
   expect(schemas.ApiErrorResponse.properties).toHaveProperty("error");
 });
 

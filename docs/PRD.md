@@ -3,7 +3,7 @@
 **Version:** 0.2 (accepted MVP baseline)  
 **Updated:** 2026-12-07  
 **Repository:** `publication-hub` (planned private repository, to be made public after release)  
-**Status:** Product scope and technical constraints agreed. M0 is complete. M1 PR-05 completed public reads and the post lifecycle. M1 PR-06 adds administrator authentication and protected post endpoints.
+**Status:** Product scope and technical constraints agreed. M0 is complete. M1 PR-05 completed public reads and the post lifecycle. M1 PR-06 completed administrator authentication and protected post endpoints. PR-07 hardens the backend for M2.
 
 ## 1. Overview
 
@@ -138,7 +138,7 @@ Exactly one administrator account is provisioned via a secrets-aware CLI. There 
 | `POST /api/admin/posts/:id/unpublish` | Admin session | Unpublish |
 | `POST /api/integrations/drafts` | Draft-scoped bearer key | Create draft through same service |
 | `GET /api/health/live` | Public | Liveness, no sensitive details |
-| `GET /api/health/ready` | Internal | Database readiness, restricted |
+| `GET /internal/health/ready` | API loopback only | Database readiness, restricted |
 
 The `/api` namespace is a **routing boundary**, not a version. Add explicit versioning only if incompatible API changes and client support needs justify it in a future ADR.
 

@@ -35,3 +35,14 @@ export function readLogLevels(env: NodeJS.ProcessEnv = process.env): LogLevel[] 
   }
   return logLevels[level as keyof typeof logLevels];
 }
+
+export function readApiDocsEnabled(env: NodeJS.ProcessEnv = process.env) {
+  const value = env.ENABLE_API_DOCS ?? "false";
+  if (value !== "true" && value !== "false") {
+    throw new ConfigurationError("ENABLE_API_DOCS must be true or false.");
+  }
+  if (value === "true" && env.NODE_ENV === "production") {
+    throw new ConfigurationError("ENABLE_API_DOCS must be false in production.");
+  }
+  return value === "true";
+}

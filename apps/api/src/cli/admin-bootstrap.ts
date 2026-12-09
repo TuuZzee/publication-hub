@@ -1,10 +1,12 @@
 import { parseArgs } from "node:util";
+import { Logger } from "@nestjs/common";
 import { AdminRepository } from "../auth/admin.repository.ts";
 import { provisionAdmin } from "../auth/provision-admin.ts";
 import { ConfigurationError } from "../config.ts";
 import { readDatabaseUrl } from "../database/config.ts";
 import { connectDatabase, DatabaseConnectionError } from "../database/connection.ts";
 import { DatabaseService } from "../database/database.module.ts";
+import { createLogger } from "../observability/logger.ts";
 
 function argumentsForBootstrap() {
   try {
@@ -38,6 +40,7 @@ async function readPassword() {
 }
 
 try {
+  Logger.overrideLogger(createLogger());
   const email = argumentsForBootstrap();
   const url = readDatabaseUrl();
   if (!url)
