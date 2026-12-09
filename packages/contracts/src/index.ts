@@ -56,7 +56,18 @@ export type ApiErrorResponse = z.infer<typeof ApiErrorResponseSchema>;
 
 export const HealthResponseSchema = z.strictObject({ status: z.literal("ok") });
 
-export { AdminUserSchema, type AdminUser } from "./admin.js";
+export {
+  AdminEmailInputSchema,
+  AdminUserSchema,
+  AuthenticatedSessionSchema,
+  CsrfTokenSchema,
+  LoginSchema,
+  SessionStatusSchema,
+  type AdminUser,
+  type AuthenticatedSession,
+  type Login,
+  type SessionStatus,
+} from "./admin.js";
 export {
   CreateDraftSchema,
   PaginationMetadataSchema,

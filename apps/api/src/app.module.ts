@@ -1,5 +1,6 @@
 import { Controller, Get, Module, type DynamicModule, type Type } from "@nestjs/common";
 import { HealthResponseSchema } from "@publication-hub/contracts";
+import { AuthModule } from "./auth/auth.module.ts";
 import { DatabaseModule, DatabaseService } from "./database/database.module.ts";
 import { PostsModule } from "./posts/posts.module.ts";
 import type { SessionConfig } from "./session/config.ts";
@@ -17,9 +18,10 @@ class HealthController {
 export class AppModule {
   static register(url?: URL, config?: SessionConfig, fixtureController?: Type): DynamicModule {
     const database = DatabaseModule.register(url);
+    const auth = AuthModule.register(database, config);
     return {
       module: AppModule,
-      imports: [database, PostsModule.register(database)],
+      imports: [database, auth, PostsModule.register(database, auth)],
       controllers: fixtureController ? [fixtureController] : [],
       providers: [
         {

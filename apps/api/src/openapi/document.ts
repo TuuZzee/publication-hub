@@ -1,5 +1,11 @@
 import {
   AdminUserSchema,
+  AuthenticatedSessionSchema,
+  CsrfTokenSchema,
+  LoginSchema,
+  PostIdSchema,
+  PostTimestampSchema,
+  SessionStatusSchema,
   ApiErrorCodeSchema,
   ApiErrorResponseSchema,
   ApiValidationIssueSchema,
@@ -15,6 +21,7 @@ import {
   UpdateDraftSchema,
 } from "@publication-hub/contracts";
 import type { ZodType } from "zod";
+import { authAndAdminPaths } from "./admin-paths.ts";
 
 function fromZod(schema: ZodType, io: "input" | "output" = "output") {
   const generated = schema.toJSONSchema({ io, target: "draft-2020-12" });
@@ -106,8 +113,23 @@ export function createOpenApiDocument() {
           },
         },
       },
+      ...authAndAdminPaths(postHeaders),
     },
     components: {
+      securitySchemes: {
+        AdminSession: {
+          type: "apiKey",
+          in: "cookie",
+          name: "__Host-ph.sid",
+          description: "HTTPS production session.",
+        },
+        LocalAdminSession: {
+          type: "apiKey",
+          in: "cookie",
+          name: "ph.local.sid",
+          description: "Loopback HTTP development session.",
+        },
+      },
       responses: {
         ApiError: {
           description: "Standard API error",
@@ -132,6 +154,12 @@ export function createOpenApiDocument() {
         PaginationQuery: fromZod(PaginationQuerySchema, "input"),
         PaginationMetadata: fromZod(PaginationMetadataSchema),
         AdminUser: fromZod(AdminUserSchema),
+        Login: fromZod(LoginSchema, "input"),
+        AuthenticatedSession: fromZod(AuthenticatedSessionSchema),
+        SessionStatus: fromZod(SessionStatusSchema),
+        CsrfToken: fromZod(CsrfTokenSchema),
+        PostId: fromZod(PostIdSchema),
+        PostTimestamp: fromZod(PostTimestampSchema),
       },
     },
   };

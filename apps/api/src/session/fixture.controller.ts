@@ -4,7 +4,7 @@ import { Controller, Delete, Get, Inject, Patch, Post, Req, Res } from "@nestjs/
 import type { Request, Response } from "express";
 import { ApiError } from "../errors/api-error.ts";
 import { requireCsrf, requireSameOrigin } from "./protection.ts";
-import { SessionService } from "./session.service.ts";
+import { clearSessionCookie, SessionService } from "./session.service.ts";
 
 declare module "express-session" {
   interface SessionData {
@@ -56,21 +56,12 @@ export class SessionFixtureController {
 
   @Delete()
   async destroy(@Req() request: Request, @Res() response: Response) {
-    const { cookie, cookieName } = this.sessions.config;
     requireSameOrigin(request, this.sessions.config);
     requireCsrf(request, this.requireMarker(request).csrfToken);
     await promisify(request.session.destroy).call(request.session);
 
-    response
-      .clearCookie(cookieName, {
-        path: cookie.path,
-        httpOnly: cookie.httpOnly,
-        sameSite: cookie.sameSite,
-        secure: cookie.secure,
-      })
-      .set("Cache-Control", "no-store")
-      .status(204)
-      .end();
+    clearSessionCookie(response, this.sessions.config);
+    response.set("Cache-Control", "no-store").status(204).end();
   }
 
   private requireMarker(request: Request) {

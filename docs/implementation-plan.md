@@ -2,7 +2,7 @@
 
 **Version:** 0.2  
 **Updated:** 2026-12-07  
-**Status:** M0 and M1 PR-04 complete. M1 PR-05 is the current slice.
+**Status:** M0 and M1 PR-04 complete. M1 PR-05 is complete. PR-06 is the current slice.
 **Repository:** `publication-hub`  
 **References:** `docs/PRD.md`, `docs/technical-design.md`, `docs/adr/`
 
@@ -78,7 +78,7 @@ Clean clone + pinned tools + 72-hour policy + local DB + green CI smoke + same-o
 
 **Exit:** Validation failures, duplicates and unknown failures are safe, traceable and structurally identical; migrations run on a fresh DB.
 
-### PR-05: Public reads and publication domain logic (current)
+### PR-05: Public reads and publication domain logic (complete)
 
 **Deliver:**
 - `PostsRepository` and `PostsService` with all draft/published state rules.
@@ -88,7 +88,7 @@ Clean clone + pinned tools + 72-hour policy + local DB + green CI smoke + same-o
 
 **Exit:** Public API cannot leak drafts; state transition and query correctness are demonstrated by tests.
 
-### PR-06: Session auth and protected admin API
+### PR-06: Session auth and protected admin API (current)
 
 **Deliver:**
 - One-admin bootstrap CLI, Argon2id verification, reuse the PostgreSQL `express-session` store and migration from M0.

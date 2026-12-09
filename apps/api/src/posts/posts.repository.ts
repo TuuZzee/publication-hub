@@ -56,15 +56,26 @@ export class PostsRepository {
     return post;
   }
 
-  listPublished({ page, limit }: Pagination) {
+  listPublished(pagination: Pagination) {
+    return this.list(pagination, "published");
+  }
+
+  listAll(pagination: Pagination) {
+    return this.list(pagination, "all");
+  }
+
+  /** Count and data share the same snapshot so concurrent writes cannot skew pagination. */
+  private list({ page, limit }: Pagination, scope: "published" | "all") {
+    const filter = scope === "published" ? published : undefined;
+    const orderedAt = scope === "published" ? posts.publishedAt : posts.updatedAt;
     return this.database.db.transaction(
       async (tx) => {
-        const [{ total }] = await tx.select({ total: count() }).from(posts).where(published);
+        const [{ total }] = await tx.select({ total: count() }).from(posts).where(filter);
         const items = await tx
           .select(summaryFields)
           .from(posts)
-          .where(published)
-          .orderBy(desc(posts.publishedAt), desc(posts.id))
+          .where(filter)
+          .orderBy(desc(orderedAt), desc(posts.id))
           .limit(limit)
           .offset((page - 1) * limit);
         return { items, total };

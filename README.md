@@ -1,136 +1,72 @@
 # Publishing Hub
 
-Publishing Hub is a TypeScript publishing service for a single administrator and anonymous readers. The repository slug is `publication-hub`. M0 established the workspace, PostgreSQL sessions, same-origin routing, browser localization, and the test infrastructure. M1 PR-04 established the domain schema, shared contracts, standard errors, and OpenAPI. PR-05 adds the post lifecycle and published-only public reads.
+Publishing Hub is a Markdown publishing service for one administrator and public readers. The current milestone covers published REST reads, PostgreSQL-backed administrator sessions, and the protected post lifecycle API. The public and administrator interfaces follow in M2.
 
-## Getting started
+## Stack
 
-Use Node.js **26.14.0** and pnpm **12.26.0**, pinned in [`.nvmrc`](.nvmrc) and [`package.json`](package.json). With those versions active, install and validate the workspace.
+Next.js and React, NestJS on Express, PostgreSQL and Drizzle, Zod contracts, pnpm and Turborepo, Vitest and Playwright.
 
-```sh
-pnpm install --frozen-lockfile
-pnpm check
-```
+## Quick start
 
-`pnpm check` runs `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build`. Run `pnpm format` to apply Oxfmt formatting.
-
-## Run the apps
-
-Start the web app at [127.0.0.1:3000](http://127.0.0.1:3000/).
-
-```sh
-pnpm --filter @publication-hub/web dev
-```
-
-In another terminal, build and start the API. The public liveness URL at [127.0.0.1:3000/api/health/live](http://127.0.0.1:3000/api/health/live) forwards to NestJS and returns `{"status":"ok"}`.
-
-```sh
-pnpm build
-pnpm --filter @publication-hub/api start
-```
-
-The API defaults to `HOST=127.0.0.1` and `PORT=4000`. Set `HOST=0.0.0.0` for a container listener. If `DATABASE_URL` is set, apply migrations first, configure a signing secret and public origin, and then start the API. Development liveness can run without a database or signing secret. The post endpoints require a migrated PostgreSQL database. Use `LOG_LEVEL` to set NestJS logging to `error`, `warn`, `info`, or `debug`. Development defaults to `info`, and production and tests default to `warn`.
-
-### Routing and sessions
-
-Next.js rewrites `/api/:path*` to the same path on `API_INTERNAL_ORIGIN`, which defaults to `http://127.0.0.1:4000`. Export an override before **both** building and starting Next.js. Changing the runtime variable alone does not change the compiled rewrite. Set `PUBLIC_BASE_URL` on the API and web server when deploying so the API can verify browser origins and SSR can select the correct cookie.
-
-Generate a signing secret with `node -p "require('node:crypto').randomBytes(32).toString('base64url')"` and set it as `SESSION_SECRET` in the ignored `.env`. Local HTTP on loopback uses `ph.local.sid`. Production requires an HTTPS `PUBLIC_BASE_URL` and uses `__Host-ph.sid` with `Secure`. Both cookies use `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain` attribute, and an eight-hour maximum age. The store uses the API's existing PostgreSQL pool.
-
-For TLS termination, set `TRUSTED_PROXY_IP` to the immediate peer's literal IP only after verifying that ingress strips incoming forwarding headers, sets the HTTPS protocol itself, and prevents a bypass path to Next.js or NestJS. NestJS trusts only the configured socket peer and validates mutation origins against `PUBLIC_BASE_URL`. Local checks exercise HTTPS attributes and proxy decisions with simulated forwarded headers. A real HTTPS browser roundtrip and the deployed network boundary still need verification.
-
-SSR reads only the configured session cookie, sends it to the fixed API origin without following redirects, and disables caching. The test-only SSR page displays a success or failure message without rendering the cookie or CSRF token. The API fixture has a separate loopback-only entrypoint and requires the dedicated test database. Normal API startup has no fixture controller.
-
-The homepage renders English during SSR and initial hydration. After hydration it chooses the saved manual language, the first supported browser language, or English. The switcher updates the document language and stores the choice when browser storage is available. URLs stay the same.
-
-## Local PostgreSQL and migrations
-
-Use Docker with the Compose plugin. Copy [`.env.example`](.env.example) to `.env` for local development or export the variables in your shell. The defaults and credentials are for the two local container instances. Update the URL when changing a database port or password.
+Use Node.js **26.14.0**, pnpm **12.26.0**, and Docker Compose. Copy the example environment file and set `SESSION_SECRET` in the ignored `.env` using the generated value.
 
 ```sh
 cp .env.example .env
+node -p "require('node:crypto').randomBytes(32).toString('base64url')"
+pnpm install --frozen-lockfile
 docker compose up -d --wait db
 pnpm db:migrate
-```
-
-The development database listens on `127.0.0.1:54329` by default and keeps its data in a named volume. Stop it with `docker compose stop db`. To discard the local development data and recreate the database, run `docker compose --profile test down --volumes`, then repeat the startup and migration commands. This reset also tears down the disposable test service.
-
-`pnpm db:generate` generates migrations from [the API schema](apps/api/src/database/schema.ts). Review the SQL and migration metadata before committing them. The first migration initializes the Drizzle journal. The second creates `public.user_sessions` for `connect-pg-simple`. The third migration, `0002_domain_schema`, creates `posts` and `admin_users` and preserves existing sessions. PostgreSQL serializes migration runs against the same database. Repeating `pnpm db:migrate` is safe. Run migrations explicitly before starting an API that needs the updated schema.
-
-## Public posts
-
-- `GET /api/posts?page=1&limit=10` returns published summaries and pagination metadata, ordered by publication time and ID descending. The total counts published posts only.
-- `GET /api/posts/:slug` returns a published post with its full Markdown body. A draft or unknown slug returns `POST_NOT_FOUND` with HTTP 404. A malformed slug returns `VALIDATION_FAILED` with HTTP 400.
-
-Both endpoints return `Cache-Control: no-store`. Each list request reads its count and rows from a single database snapshot. Page offsets may shift between requests when publication changes.
-
-`PostsRepository` owns SQL and row locks. `PostsService` validates draft input, enforces lifecycle rules, and serializes responses. To edit, delete, publish, or unpublish a post, an internal caller supplies the last-seen `updatedAt`. The service checks it and the starting status while holding a PostgreSQL row lock. A stale write returns `POST_STATE_CONFLICT`; callers should reload before retrying. A missing row returns `POST_NOT_FOUND`.
-
-Drafts can be edited, deleted, or published. Published posts must be unpublished before editing or deleting them. Unpublishing clears `publishedAt`, and republishing sets a new publication time. Updates and transitions advance `updatedAt` to the later of current database time at millisecond precision and the previous timestamp plus one millisecond. This can put the timestamp slightly ahead of wall time under rapid writes. Mutation methods are internal until PR-06.
-
-## API contracts and OpenAPI
-
-`packages/contracts` exports strict Zod schemas for creating and updating drafts, reading and listing posts, pagination, and the safe administrator identity. Drafts use lowercase ASCII slugs with single hyphens between groups. An omitted update field keeps its existing value. Set `summary: null` to clear it. Responses use camelCase keys and UTC timestamps with milliseconds.
-
-Pagination accepts canonical decimal query strings. Omit `page` or `limit` for defaults of 1 and 10. The accepted ranges are 1 through 999,999,999 for `page` and 1 through 50 for `limit`. Blank values, leading zeroes, signs, decimals, repeated keys, and extra query parameters fail validation. Parsed pagination values are numbers. List responses use `{ data, pagination: { page, limit, total } }` and omit full Markdown bodies.
-
-The API returns `{ error: { code, message, requestId } }` for errors, with optional allowlisted validation issues. The server assigns a fresh UUID to each API request and sends it as `X-Request-Id`. The web app maps error codes to English or Korean messages and uses a localized fallback for unknown codes.
-
-Build the API and export OpenAPI 3.1 as JSON. The specification documents `GET /api/health/live`, `GET /api/posts`, and `GET /api/posts/{slug}` and includes the shared contracts as reusable schemas.
-
-```sh
 pnpm build
-node apps/api/dist/openapi/main.js > /tmp/publication-hub-openapi.json
 ```
 
-The generator uses Zod's JSON Schema conversion, and an API unit test validates the resulting document. The post documentation includes pagination and slug parameters, the error envelope, and cache and request-ID headers.
-
-## Tests
-
-`pnpm test` runs workspace unit tests. Use `pnpm --filter @publication-hub/api test` for the API unit tests alone.
-
-Run the integration and browser checks with the dedicated test service. Use the root `.env` from the Compose setup or export `TEST_DATABASE_URL` explicitly.
+Start the API and web app in separate terminals. Visit `http://127.0.0.1:3000` or request `/api/posts` on that origin.
 
 ```sh
-export API_INTERNAL_ORIGIN=http://127.0.0.1:4100
-pnpm check
+pnpm --filter @publication-hub/api start
+pnpm --filter @publication-hub/web dev
+```
+
+### Sample data and administrator
+
+Run the seed explicitly to add one fictional published post and one draft. Provision your own administrator separately. This example uses Bash to read the password without echo and pipe it to the CLI.
+
+```bash
+pnpm db:seed
+read -r -s -p 'Administrator password: ' admin_password
+printf '\n'
+printf '%s\n' "$admin_password" | pnpm admin:bootstrap --email admin@example.test --password-stdin
+unset admin_password
+```
+
+The CLI requires a 15–128 character password and refuses provisioning when an administrator already exists.
+
+## Common checks
+
+| Command                 | Purpose                                         |
+| ----------------------- | ----------------------------------------------- |
+| `pnpm check`            | Formatting, lint, types, unit tests, and builds |
+| `pnpm db:generate`      | Generate and review Drizzle migrations          |
+| `pnpm test:integration` | API and database integration tests              |
+| `pnpm test:e2e`         | Browser tests through the Next.js rewrite       |
+| `pnpm audit:deps`       | Dependency advisory review                      |
+
+Run the integration and browser checks against the dedicated test database. Build with the test API origin so the rewrite matches Playwright.
+
+```sh
+API_INTERNAL_ORIGIN=http://127.0.0.1:4100 pnpm check
 docker compose up -d --wait db-test
 pnpm db:migrate:test
 pnpm test:integration
 pnpm exec playwright install chromium
 pnpm test:e2e
-docker compose stop db-test
 ```
 
-The test service defaults to `127.0.0.1:54330` and stores its data in memory. Use the dedicated `publication_hub_test` database and role in `TEST_DATABASE_URL`. The harness refuses overlapping development configuration and creates a fresh database from PostgreSQL's `template0` for the integration suite. It drops that database after the suite. Keep the test service disposable.
-
-Playwright starts the production web build on port 3100 and the test NestJS entrypoint on port 4100. It supplies an ephemeral signing secret and enables the SSR fixture only on the primary web test server. A second web test server on port 3101 verifies that the SSR route is disabled. The browser checks exercise liveness through Next.js, the cookie and CSRF roundtrip, SSR replay denial, and English/Korean language selection.
-
-The PR workflow runs `pnpm check`, starts and migrates the Compose test database, runs integration tests, installs Chromium with `pnpm exec playwright install --with-deps chromium`, and runs the smoke tests.
-
-## Dependency maintenance
-
-Run `pnpm audit:deps` during dependency updates and regular maintenance. Review and track reported advisories. Prefer an exact, compatible patched version that meets the 72-hour release-age policy. Review the lockfile changes and run a frozen install and the relevant checks before merging.
-
-The persistence pins are Drizzle ORM `0.45.4`, Drizzle Kit `0.31.11`, `pg` and `@types/pg` `8.23.1`, and Playwright `1.65.2`. The API uses the existing Vitest `5.1.2` pin. Compose uses [PostgreSQL 18.7 on Bookworm](https://hub.docker.com/_/postgres). Drizzle Kit loads TypeScript through `tsx`. The workspace removes its unused legacy loader dependency, which otherwise resolves an advisory-affected esbuild. Install scripts are allowed for the pinned esbuild, Parcel Watcher, and SWC versions in the graph. Recheck the override when upgrading Drizzle Kit. [Drizzle Kit loader change](https://github.com/drizzle-team/drizzle-orm/blob/main/changelogs/drizzle-kit/0.31.10.md)
-
-M0 PR-03 pins `express-session` `1.19.0`, `connect-pg-simple` `10.0.0`, and `next-intl` `4.16.3`. The full lockfile remains subject to the 72-hour release-age policy.
-
-## Selected architecture
-
-- **Web** uses Next.js App Router, React and Tailwind CSS 4. Browser-side English/Korean localization keeps the same URLs. The design calls for shadcn/ui in a later milestone.
-- **API** uses NestJS with Express and owns business rules. Browser requests use same-origin `/api/*`. The shared Zod package defines the standard error envelope.
-- **Data and auth** use PostgreSQL and Drizzle. The PostgreSQL-backed session foundation is in place for browser authentication. The local stdio MCP process will use the REST API with a separate draft-scoped credential.
-- **Quality** uses strict TypeScript, pnpm workspaces, Turborepo, Oxlint, Oxfmt, Vitest, Playwright and GitHub Actions.
-- **Deployment** is planned for Railway, with Docker Compose for local PostgreSQL.
+Export OpenAPI after a build with `node apps/api/dist/openapi/main.js`.
 
 ## Documentation
 
-| File                                               | Purpose                                                                      |
-| -------------------------------------------------- | ---------------------------------------------------------------------------- |
-| [PRD](docs/PRD.md)                                 | MVP scope, actors, behavior and acceptance criteria                          |
-| [Technical design](docs/technical-design.md)       | Application boundaries, API contracts, sessions, localization and operations |
-| [Implementation plan](docs/implementation-plan.md) | M0–M4 milestones and reviewable PRs                                          |
-| [ADRs](docs/adr/)                                  | Accepted architectural decisions                                             |
-| [AGENTS.md](AGENTS.md)                             | Repository-wide instructions for automated coding assistants                 |
-
-M1 PR-06 will add protected administrator endpoints that call the post lifecycle service.
+- [Development guide](docs/development.md)
+- [Technical design](docs/technical-design.md)
+- [Product requirements](docs/PRD.md)
+- [Implementation plan](docs/implementation-plan.md)
+- [Architecture decisions](docs/adr/)
