@@ -6,19 +6,29 @@ import { ConfigurationError } from "../config.ts";
 import { readDatabaseUrl } from "../database/config.ts";
 import { connectDatabase, DatabaseConnectionError } from "../database/connection.ts";
 import { DatabaseService } from "../database/database.module.ts";
+import {
+  confirmLocalDevelopmentDatabase,
+  readLocalDevelopmentDatabase,
+} from "../database/local-development.ts";
 import { createLogger } from "../observability/logger.ts";
 
 function argumentsForBootstrap() {
   try {
     const { values } = parseArgs({
-      options: { email: { type: "string" }, "password-stdin": { type: "boolean" } },
+      options: {
+        email: { type: "string" },
+        "password-stdin": { type: "boolean" },
+        "replace-local": { type: "boolean" },
+      },
     });
-    if (values.email && values["password-stdin"] && !process.stdin.isTTY) return values.email;
+    if (values.email && values["password-stdin"] && !process.stdin.isTTY) {
+      return { email: values.email, replace: values["replace-local"] ?? false };
+    }
   } catch {
     // parseArgs can include argument contents. Keep the usage error fixed.
   }
   throw new ConfigurationError(
-    "Usage: pnpm admin:bootstrap --email <email> --password-stdin with a private input stream.",
+    "Usage: pnpm admin:bootstrap --email <email> --password-stdin [--replace-local] with a private input stream.",
   );
 }
 
@@ -41,15 +51,27 @@ async function readPassword() {
 
 try {
   Logger.overrideLogger(createLogger());
-  const email = argumentsForBootstrap();
-  const url = readDatabaseUrl();
+  const { email, replace } = argumentsForBootstrap();
+  const url = replace
+    ? readLocalDevelopmentDatabase("Administrator replacement")
+    : readDatabaseUrl();
   if (!url)
     throw new ConfigurationError("DATABASE_URL is required for administrator provisioning.");
   const password = await readPassword();
   const connection = await connectDatabase(url);
   try {
-    await provisionAdmin(new AdminRepository(new DatabaseService(connection)), email, password);
-    console.info("Administrator provisioned.");
+    if (replace) await confirmLocalDevelopmentDatabase(connection.pool);
+    await provisionAdmin(
+      new AdminRepository(new DatabaseService(connection)),
+      email,
+      password,
+      replace,
+    );
+    console.info(
+      replace
+        ? "Local administrator provisioned. Previous administrator sessions are invalid."
+        : "Administrator provisioned.",
+    );
   } finally {
     await connection.close();
   }

@@ -16,6 +16,7 @@ export async function readApiWithSession(path: `/api/${string}`) {
   return fetch(destination, {
     cache: "no-store",
     redirect: "error",
+    signal: AbortSignal.timeout(5_000),
     headers: cookie ? { cookie: `${name}=${encodeURIComponent(cookie.value)}` } : undefined,
   });
 }

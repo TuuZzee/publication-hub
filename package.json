@@ -16,6 +16,7 @@
     "test:e2e": "playwright test",
     "audit:deps": "pnpm audit",
     "admin:bootstrap": "pnpm --filter @publication-hub/api admin:bootstrap",
+    "admin:reset-local": "bash scripts/reset-local-admin.sh",
     "db:seed": "pnpm --filter @publication-hub/api db:seed"
   },
   "devDependencies": {

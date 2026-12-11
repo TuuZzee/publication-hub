@@ -1,4 +1,7 @@
+import { adminMessages } from "./admin-messages";
+
 const en = {
+  admin: adminMessages.en,
   site: {
     home: "Publishing Hub",
     skip: "Skip to content",
@@ -32,6 +35,7 @@ const en = {
 };
 
 const ko: typeof en = {
+  admin: adminMessages.ko,
   site: {
     home: "Publishing Hub",
     skip: "본문으로 건너뛰기",
