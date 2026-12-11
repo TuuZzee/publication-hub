@@ -31,13 +31,18 @@ export class AdminRepository {
   }
 
   /** Serialize provisioning across processes and against ordinary inserts. */
-  async insertFirst(email: string, passwordHash: string) {
+  async saveAdministrator(email: string, passwordHash: string, replace = false) {
     return observeDatabase("auth.provisionAdministrator", () =>
       this.database.db.transaction(
         async (tx) => {
           await tx.execute(sql`lock table ${adminUsers} in share row exclusive mode`);
-          const [existing] = await tx.select({ id: adminUsers.id }).from(adminUsers).limit(1);
-          if (existing) return false;
+          const [existing, extra] = await tx
+            .select({ id: adminUsers.id })
+            .from(adminUsers)
+            .limit(2);
+          if (extra || (existing && !replace)) return false;
+          // Sessions revalidate the administrator ID on every protected request.
+          if (existing) await tx.delete(adminUsers).where(eq(adminUsers.id, existing.id));
           await tx.insert(adminUsers).values({ email, passwordHash });
           return true;
         },

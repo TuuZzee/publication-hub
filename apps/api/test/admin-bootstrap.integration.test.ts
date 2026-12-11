@@ -2,6 +2,9 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { verify } from "@node-rs/argon2";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { AdminRepository } from "../src/auth/admin.repository.ts";
+import { provisionAdmin } from "../src/auth/provision-admin.ts";
+import { DatabaseService } from "../src/database/database.module.ts";
 import { applyMigrations } from "../src/database/migrations.ts";
 import { adminUsers } from "../src/database/schema.ts";
 import { createIsolatedDatabase } from "./isolated-database.ts";
@@ -15,12 +18,18 @@ afterAll(async () => {
   await database?.dispose();
 });
 
-async function bootstrap(email: string, password: string, enabled = true) {
+async function bootstrap(email: string, password: string, enabled = true, replace = false) {
   const child = spawn(
     process.execPath,
-    ["dist/cli/admin-bootstrap.js", "--email", email, ...(enabled ? ["--password-stdin"] : [])],
+    [
+      "dist/cli/admin-bootstrap.js",
+      "--email",
+      email,
+      ...(enabled ? ["--password-stdin"] : []),
+      ...(replace ? ["--replace-local"] : []),
+    ],
     {
-      env: { ...process.env, DATABASE_URL: database.url.href },
+      env: { ...process.env, NODE_ENV: "development", DATABASE_URL: database.url.href },
       stdio: ["pipe", "pipe", "pipe"],
     },
   );
@@ -72,4 +81,18 @@ it("normalizes email, stores an Argon2id hash and serializes competing CLI proce
     code: 1,
     output: expect.stringContaining("already exists"),
   });
+  expect(
+    await bootstrap("another@example.test", "distinct fixture password", true, true),
+  ).toMatchObject({
+    code: 1,
+    output: expect.stringContaining("local Compose development database"),
+  });
+  const repository = new AdminRepository(new DatabaseService(database));
+  await provisionAdmin(repository, admin.email, "different replacement password", true);
+  const [replacement] = await database.db.select().from(adminUsers);
+  expect(await database.db.select().from(adminUsers)).toHaveLength(1);
+  expect(replacement.id).not.toBe(admin.id);
+  expect(await repository.findIdentity(admin.id)).toBeUndefined();
+  expect(await verify(replacement.passwordHash, "different replacement password")).toBe(true);
+  expect(await verify(replacement.passwordHash, passwords[winner])).toBe(false);
 });

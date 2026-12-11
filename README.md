@@ -1,6 +1,6 @@
 # Publishing Hub
 
-Publishing Hub is a Markdown publishing service for one administrator and public readers. The M1 backend covers published REST reads, PostgreSQL-backed administrator sessions, the protected post lifecycle API, and operational diagnostics. The public reader is available in M2 PR-08. The administrator interface follows in PR-09.
+Publishing Hub is a Markdown publishing service for one administrator and public readers. The M1 backend covers published REST reads, PostgreSQL-backed administrator sessions, the protected post lifecycle API, and operational diagnostics. The public reader and protected administrator workflow are available in M2.
 
 ## Stack
 
@@ -19,7 +19,7 @@ pnpm db:migrate
 pnpm build
 ```
 
-Start the API and web app in separate terminals. Visit `http://127.0.0.1:3000` to browse published posts, or request `/api/posts` on that origin.
+Start the API and web app in separate terminals. Open the `Local` URL printed by the web dev server. It uses `PUBLIC_BASE_URL` from the root `.env` and defaults to `http://127.0.0.1:3000`.
 
 ```sh
 pnpm --filter @publication-hub/api start
@@ -38,7 +38,7 @@ printf '%s\n' "$admin_password" | pnpm admin:bootstrap --email admin@example.tes
 unset admin_password
 ```
 
-The CLI requires a 15–128 character password and refuses provisioning when an administrator already exists.
+The CLI requires a 15–128 character password and preserves existing accounts by default. Run `pnpm admin:reset-local` to replace the local administrator interactively. The command builds the CLI, asks you to confirm the replacement, and prompts for the new password twice without echoing it. The replacement invalidates existing administrator sessions. Sign in at [127.0.0.1:3000/admin/login](http://127.0.0.1:3000/admin/login) to manage posts.
 
 ## Common checks
 

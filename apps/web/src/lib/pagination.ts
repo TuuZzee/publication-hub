@@ -4,11 +4,11 @@ export function readPagination(query: Record<string, string | string[] | undefin
   return PaginationQuerySchema.safeParse(query);
 }
 
-export function paginationHref(page: number, limit: number) {
+export function paginationHref(page: number, limit: number, path = "/") {
   const query = new URLSearchParams();
   if (page !== 1) query.set("page", String(page));
   if (limit !== 10) query.set("limit", String(limit));
-  return query.size ? `/?${query}` : "/";
+  return query.size ? `${path}?${query}` : path;
 }
 
 export function lastPage(total: number, limit: number) {

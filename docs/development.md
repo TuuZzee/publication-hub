@@ -1,6 +1,6 @@
 # Development guide
 
-Publishing Hub is a TypeScript publishing service for a single administrator and anonymous readers. The repository slug is `publication-hub`. M0 established the workspace, PostgreSQL sessions, same-origin routing, browser localization, and the test infrastructure. M1 PR-04 established the domain schema, shared contracts, standard errors, and OpenAPI. PR-06 completed the authenticated administrator API. M1 concluded with structured diagnostics, private database readiness, and opt-in local API docs. M2 PR-08 adds the public reader.
+Publishing Hub is a TypeScript publishing service for a single administrator and anonymous readers. The repository slug is `publication-hub`. M0 established the workspace, PostgreSQL sessions, same-origin routing, browser localization, and the test infrastructure. M1 PR-04 established the domain schema, shared contracts, standard errors, and OpenAPI. PR-06 completed the authenticated administrator API. M1 concluded with structured diagnostics, private database readiness, and opt-in local API docs. M2 PR-08 completed the public reader. PR-09 adds the protected administrator workflow.
 
 ## Getting started
 
@@ -15,7 +15,7 @@ pnpm check
 
 ## Run the apps
 
-Start the web app at [127.0.0.1:3000](http://127.0.0.1:3000/).
+The web dev command reads the root `.env` and uses `PUBLIC_BASE_URL` for its loopback host and port. Open the `Local` URL the command prints. Exported shell values take precedence, and the default is [127.0.0.1:3000](http://127.0.0.1:3000/).
 
 ```sh
 pnpm --filter @publication-hub/web dev
@@ -159,9 +159,26 @@ PR-08 pins `next-themes` `0.4.6` and `react-markdown` `10.1.0`. The reader UI pr
 
 M0 PR-03 pins `express-session` `1.19.0`, `connect-pg-simple` `10.0.0`, and `next-intl` `4.16.3`. The full lockfile remains subject to the 72-hour release-age policy.
 
+## Administrator workflow
+
+After building and migrating, provision an administrator with the CLI below and sign in at [127.0.0.1:3000/admin/login](http://127.0.0.1:3000/admin/login). Match the browser address to `PUBLIC_BASE_URL`. Local HTTP uses the default web cookie name. Set `PUBLIC_BASE_URL` in both processes when using HTTPS.
+
+- `/admin/login` signs in the provisioned administrator.
+- `/admin/posts` lists drafts and published posts with the same pagination inputs as the API.
+- `/admin/posts/new` creates a draft. Its slug is fixed after creation.
+- `/admin/posts/[id]` edits or deletes a draft, publishes it, or unpublishes a read-only post. Clear the summary field and save to remove the summary.
+
+Each protected page checks the session with an uncached server request. Browser writes use the same-origin API rewrite and retrieve a session-bound CSRF token immediately before the request. The token stays in memory and credentials stay out of application storage and page payloads. Login and logout re-enter the app through a document navigation so page access reflects the new cookie. Admin links recheck the session on each document request. The admin frame hides restored back/forward snapshots while it reloads to verify session access.
+
+Writes use the last-seen `updatedAt` as the revision precondition. On a conflict, the editor keeps its text and requires an explicit reload to open the new revision. Save or cancel edits before publishing. Unpublishing and deleting require confirmation. A published post is read-only until unpublished.
+
+The administrator UI requires JavaScript for sign-in and mutations. The Chromium suite uses disposable PostgreSQL, a provisioned fixture administrator, and separate draft records for the UI workflow. PR-10 expands keyboard, accessibility, responsive, and locale coverage.
+
 ## Administrator API and local data
 
 Use `pnpm admin:bootstrap --email admin@example.test --password-stdin` after building and migrating. The CLI requires a pipe or redirected private input with exactly one password line. Use a unique password of 15 to 128 characters with at least one non-whitespace character. Repeated patterns are rejected. Protect any secret source supplying standard input. Provisioning normalizes the email, hashes with Argon2id, and serializes the single-account insert in PostgreSQL.
+
+For local credential recovery, run `pnpm admin:reset-local` in an interactive terminal. The script builds the API and contracts, prompts for the email (default `admin@example.test`), and confirms the replacement and new password. The underlying stdin CLI still accepts `--replace-local`. It uses the local Compose development database and role on the configured loopback port. Replacing the account creates a new administrator ID, so prior sessions can no longer authenticate. Posts stay in the database.
 
 `pnpm db:seed` explicitly creates a fictional published post and a draft on the loopback Compose development database. Each sample is inserted in a transaction with its initial publication when applicable, so an interrupted publication rolls back the draft and can be retried. A rerun preserves existing slugs, including edited records and any draft left by the older seed CLI. The command preserves administrator accounts, sessions, and existing content. Bootstrapping the administrator is a separate command.
 

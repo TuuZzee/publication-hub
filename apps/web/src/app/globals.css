@@ -16,6 +16,7 @@
   --ring: var(--primary);
   --accent: #d96b28;
   --accent-foreground: #17191c;
+  --published: light-dark(#166534, #86efac);
   --content-width: 68rem;
   --prose-width: 65ch;
   --radius: 0.375rem;
@@ -45,6 +46,7 @@
   --color-ring: var(--ring);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-published: var(--published);
   --radius-md: var(--radius);
 }
 

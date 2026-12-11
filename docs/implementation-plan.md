@@ -2,7 +2,7 @@
 
 **Version:** 0.2  
 **Updated:** 2026-12-07  
-**Status:** M0 and M1 are complete. M2 PR-08 is the current slice.
+**Status:** M0 and M1 are complete. M2 PR-08 is complete. PR-09 is the current slice.
 **Repository:** `publication-hub`  
 **References:** `docs/PRD.md`, `docs/technical-design.md`, `docs/adr/`
 
@@ -115,7 +115,7 @@ A new local admin can be provisioned securely; all post operations work by REST;
 
 ## 5. M2 - Next.js public and admin interfaces
 
-### PR-08: Theme, client i18n, and public reader (current)
+### PR-08: Theme, client i18n, and public reader (complete)
 
 **Deliver:**
 - Portfolio-derived semantic palette in Tailwind CSS 4; shadcn/ui baseline and theme selector (System/Light/Dark).
@@ -126,7 +126,7 @@ A new local admin can be provisioned securely; all post operations work by REST;
 
 **Exit:** Public posts are readable in either UI language with stable URLs and both light/dark themes.
 
-### PR-09: Protected admin workflow
+### PR-09: Protected admin workflow (current)
 
 **Deliver:**
 - `/admin/login`, `/admin/posts`, `/admin/posts/new`, `/admin/posts/[id]`.

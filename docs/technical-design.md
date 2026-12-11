@@ -4,7 +4,7 @@
 **Updated:** 2026-12-07  
 **Source requirements:** `docs/PRD.md`  
 **Repository:** `publication-hub`  
-**Status:** M0 and M1 are complete. M2 PR-08 is the public reader, theme, and client-localization slice.
+**Status:** M0 and M1 are complete. M2 PR-08 completed the public reader, theme, and client localization. PR-09 adds protected administrator pages.
 
 ## 1. Accepted architecture decisions
 
@@ -225,6 +225,9 @@ HTTPS checks cover cookie attributes, exact trusted socket peers, and rejection 
 Login and session status return a safe administrator identity and session-bound CSRF token when authenticated. Anonymous status is explicitly unauthenticated and creates no persistent session. Successful login regenerates the ID and rotates CSRF state. Authorization rechecks the stored administrator on every protected request. The process-local limiter keeps up to 256 socket-peer windows plus one overflow window, and caps concurrent credential checks process-wide. Clients sharing a relay share its budget until the ingress is verified for per-browser identity. Operational commands and the documented local verification limits are in the [development guide](development.md).
 
 Administrator listing uses the shared summary and pagination DTOs with `updatedAt DESC, id DESC` ordering. The protected PATCH, DELETE, publish, and unpublish routes pass `X-Expected-Updated-At` into the existing post service after validating the timestamp. Creating a draft uses the same service without a revision precondition.
+
+Each administrator page verifies `GET /api/auth/session` before rendering protected content. Server reads forward only the expected session cookie and validate the existing contracts. The page payload excludes the session response and its CSRF token. Browser mutations retrieve the token via same-origin session status, keep it in memory for that operation, and submit the last-seen revision when required. NestJS validates permissions, Origin, CSRF, and post state. Administrator links and auth transitions use document navigation to get fresh protected data. The editor applies successful mutation responses locally and preserves unsaved fields on revision conflicts.
+
 
 ## 9. Client-only localization (no localized URLs)
 
