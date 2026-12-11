@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { apiInternalOrigin } from "../../lib/api-origin";
@@ -12,6 +13,9 @@ export default async function SessionFixturePage() {
     process.env.PUBLIC_BASE_URL !== "http://127.0.0.1:3100"
   ) {
     notFound();
+  }
+  if ((await headers()).get("x-reader-fixture-error") === "1") {
+    throw new Error("Unexpected reader fixture rendering error");
   }
   const result = await readApiWithSession("/api/session-fixture");
   return (

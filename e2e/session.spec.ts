@@ -93,6 +93,25 @@ test("the SSR fixture is disabled in the normal web server", async ({ request },
   expect((await request.get(`${origin}/session-fixture`)).status()).toBe(404);
 });
 
+test("the App Router retry recovers from an unexpected server-rendering error", async ({
+  page,
+}) => {
+  await page.setExtraHTTPHeaders({ "x-reader-fixture-error": "1" });
+  await page.goto("/session-fixture");
+  const retry = page.getByRole("button", { name: "Try again" });
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
+    "Something went wrong. Try again.",
+  );
+  await expect(page.getByText("Unexpected reader fixture rendering error")).toBeHidden();
+
+  await page.setExtraHTTPHeaders({});
+  await retry.click();
+
+  await expect(page.getByText("Session unavailable")).toBeVisible();
+  await expect(retry).toBeHidden();
+  await expect(page).toHaveURL("/session-fixture");
+});
+
 test("SSR rejects replay of an expired PostgreSQL session cookie", async ({
   page,
   context,
