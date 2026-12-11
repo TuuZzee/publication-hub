@@ -4,7 +4,7 @@
 **Updated:** 2026-12-07  
 **Source requirements:** `docs/PRD.md`  
 **Repository:** `publication-hub`  
-**Status:** M0 and M1 PR-04 are complete. M1 PR-05 completed public reads and the internal lifecycle. M1 PR-06 completed administrator authentication and the protected post API. PR-07 verifies and hardens the M1 backend locally.
+**Status:** M0 and M1 are complete. M2 PR-08 is the public reader, theme, and client-localization slice.
 
 ## 1. Accepted architecture decisions
 
@@ -269,7 +269,7 @@ The existing portfolio is **not** a dependency. Copy the visual values into loca
 | Focus | `#a34312` | `#f39a60` |
 | Accent | `#d96b28` | `#d96b28` |
 
-Use system UI font, compact typography, generous whitespace, subtle dividers, accessible focus-visible outlines and a System/Light/Dark preference. Map shadcn semantic variables (`background`, `foreground`, `card`, `primary`, `ring`, `border`) intentionally; audit contrast and states. Keep public pages minimal/editorial, admin pages functional with shadcn forms, tables, dialogs and alerts. Use safe Markdown rendering without raw HTML execution.
+Use system UI font, compact typography, generous whitespace, subtle dividers, accessible focus-visible outlines and a System/Light/Dark preference. Map shadcn semantic variables (`background`, `foreground`, `card`, `primary`, `ring`, `border`) intentionally; audit contrast and states. Keep public pages minimal/editorial, admin pages functional with shadcn forms, tables, dialogs and alerts. The local shadcn/ui controls use the stronger portfolio borders for inputs and preserve the 68rem site and 65ch prose widths. `next-themes` sets the root `data-theme` and uses independent browser storage. CSS follows the OS theme when the attribute is absent.
 
 Verified source: https://github.com/TuuZzee/portfolio/blob/main/src/styles/global.css . Do not import portfolio runtime CSS, personal assets or biography.
 
@@ -292,12 +292,13 @@ Verified source: https://github.com/TuuZzee/portfolio/blob/main/src/styles/globa
 ## 12. Caching, reliability, and operations
 
 - Set `Cache-Control: no-store` for post API reads and session endpoints; use dynamic/no-store rendering for public content and admin pages. Avoid CDN caching of HTML/post responses.
+- The Next.js reader calls NestJS over `API_INTERNAL_ORIGIN` with anonymous, uncached GETs and rejects redirects and malformed responses. The article and metadata share a request-scoped read. The read path distinguishes public 404s from upstream failures.
 - Publicly unreadable drafts and newly unpublished posts must return 404 on the **next fresh request**. Browser back/forward history may still show prior client-held data; ensure new network reads never return it.
 - Use structured logs with a request ID, route, method, outcome, duration and redaction. Avoid logging cookies, bearer tokens, passwords or full draft bodies.
 - NestJS emits production JSON and human-readable development logs. `LOG_LEVEL` supports `error`, `warn`, `info`, and `debug`. Development defaults to `info`, and production and tests default to `warn`. Request completions are informational. Debug adds correlated database operation names and timing without SQL or its values.
 - Public `/api/health/live` stays independent of PostgreSQL. Private `/internal/health/ready` probes PostgreSQL only from API-local loopback and is outside the Next.js rewrite. [ADR-009](adr/ADR-009-private-readiness.md)
 - Serve Swagger UI and OpenAPI JSON only with explicit non-production opt-in. Production rejects `ENABLE_API_DOCS=true`. Health, docs, post, session and error responses use `no-store`.
-- Serve JSON with `nosniff` and `no-referrer`. The body parser limits JSON to 640 KiB and shared schemas bound individual inputs. The API preserves Markdown as text. PR-08 owns safe rendering and rejects raw HTML execution and unsafe link schemes.
+- Serve JSON with `nosniff` and `no-referrer`. The body parser limits JSON to 640 KiB and shared schemas bound individual inputs. The API preserves Markdown as text. The reader renders CommonMark to React with raw HTML disabled and an explicit URL policy. Links accept HTTP, HTTPS, and relative paths. Images accept HTTPS and relative paths with browser-side loading and no referrer.
 - Environment variables: `DATABASE_URL`, local-only `TEST_DATABASE_URL`, `SESSION_SECRET`, `PUBLIC_BASE_URL`, `API_INTERNAL_ORIGIN` (web build and server), optional `TRUSTED_PROXY_IP`, `ENABLE_API_DOCS` (non-production), `HOST`, `PORT`, MCP client API origin/token as needed. Add `.env.example` with dummy labels, not real values.
 - Deploy web, API and PostgreSQL on Railway only after a successful local setup and provider verification. The web is public; API/database are private. Deploy migrations explicitly and test rollback/runbook behavior. Choose controlled deployment after CI, rather than automatic release on unreviewed PRs.
 

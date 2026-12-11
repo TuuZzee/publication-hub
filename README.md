@@ -1,6 +1,6 @@
 # Publishing Hub
 
-Publishing Hub is a Markdown publishing service for one administrator and public readers. The M1 backend covers published REST reads, PostgreSQL-backed administrator sessions, the protected post lifecycle API, and operational diagnostics. The public and administrator interfaces follow in M2.
+Publishing Hub is a Markdown publishing service for one administrator and public readers. The M1 backend covers published REST reads, PostgreSQL-backed administrator sessions, the protected post lifecycle API, and operational diagnostics. The public reader is available in M2 PR-08. The administrator interface follows in PR-09.
 
 ## Stack
 
@@ -19,7 +19,7 @@ pnpm db:migrate
 pnpm build
 ```
 
-Start the API and web app in separate terminals. Visit `http://127.0.0.1:3000` or request `/api/posts` on that origin.
+Start the API and web app in separate terminals. Visit `http://127.0.0.1:3000` to browse published posts, or request `/api/posts` on that origin.
 
 ```sh
 pnpm --filter @publication-hub/api start

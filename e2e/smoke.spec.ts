@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("the publishing homepage is reachable in Chromium", async ({ page }) => {
   const response = await page.goto("/");
   expect(response?.status()).toBe(200);
-  await expect(page.getByRole("heading", { name: "Publishing Hub" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recent posts" })).toBeVisible();
 });
 
 test("NestJS serves its liveness route at the configured port", async ({ request }, testInfo) => {
