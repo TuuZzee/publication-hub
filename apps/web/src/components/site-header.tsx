@@ -3,6 +3,7 @@
 import { useTheme } from "next-themes";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import { AccountMenu } from "@/components/admin/account-menu";
 import { ReaderLink } from "@/components/reader-link";
 import { useSelectLocale } from "@/i18n/locale-provider";
 import { themePreference, themePreferences } from "@/lib/theme";
@@ -134,6 +135,7 @@ export function SiteHeader() {
                 ))}
               </div>
             </details>
+            <AccountMenu />
           </div>
         </div>
       </header>

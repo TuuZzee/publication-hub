@@ -54,12 +54,17 @@ function mutationHeaders(token: string, revision?: PostRevision) {
   };
 }
 
+function readBrowserSession() {
+  return readAdminResponse(() => browserRequest("/api/auth/session"), 200, SessionStatusSchema);
+}
+
+export async function readAdministratorEmail() {
+  const result = await readBrowserSession();
+  if (result.ok && result.data.authenticated) return result.data.administrator.email;
+}
+
 async function withSession<T>(run: (csrf: string) => Promise<AdminResult<T>>) {
-  const result = await readAdminResponse(
-    () => browserRequest("/api/auth/session"),
-    200,
-    SessionStatusSchema,
-  );
+  const result = await readBrowserSession();
   if (!result.ok) return result;
   if (!result.data.authenticated) return adminFailure("AUTH_REQUIRED");
   return run(result.data.csrfToken);

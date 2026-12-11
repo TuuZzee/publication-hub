@@ -3,11 +3,10 @@
 import { AdminLink } from "@/components/admin/admin-link";
 import type { ApiValidationIssue, PostStatus } from "@publication-hub/contracts";
 import { useLocale, useTranslations } from "next-intl";
-import { useRef, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { localizedApiError } from "@/i18n/errors";
 import { isLocale } from "@/i18n/messages";
-import { signOut } from "@/lib/admin-client";
 import type { AdminFailure } from "@/lib/admin-response";
 
 export const adminAction =
@@ -33,7 +32,7 @@ export function StatusBadge({ status }: { status: PostStatus }) {
   const t = useTranslations("admin");
   return (
     <span
-      className={`inline-flex w-fit rounded-full border border-border bg-card px-2.5 py-0.5 text-xs font-semibold ${status === "published" ? "text-primary" : "text-muted-foreground"}`}
+      className={`inline-flex w-fit rounded-full border border-border bg-card px-2.5 py-0.5 text-xs font-semibold ${status === "published" ? "text-published" : "text-muted-foreground"}`}
     >
       {t(status)}
     </span>
@@ -78,43 +77,6 @@ export function AdminReadError({ error }: { error: AdminFailure }) {
       {error.code !== "AUTH_REQUIRED" && error.code !== "POST_NOT_FOUND" && (
         <Button onClick={() => window.location.reload()}>{t("retry")}</Button>
       )}
-    </div>
-  );
-}
-
-export function AdminNavigation() {
-  const t = useTranslations("admin");
-  const busy = useRef(false);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<AdminFailure>();
-  async function logout() {
-    if (busy.current) return;
-    busy.current = true;
-    setPending(true);
-    setError(undefined);
-    try {
-      const result = await signOut();
-      if (result.ok || result.code === "AUTH_REQUIRED") {
-        window.location.replace("/admin/login");
-        return;
-      }
-      setError(result);
-    } finally {
-      busy.current = false;
-      setPending(false);
-    }
-  }
-  return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between gap-4 border-b border-border pb-4">
-        <AdminLink href="/admin/posts" className={adminLink}>
-          {t("back")}
-        </AdminLink>
-        <Button disabled={pending} onClick={() => void logout()}>
-          {t(pending ? "pending" : "signOut")}
-        </Button>
-      </div>
-      {error && <AdminError error={error} />}
     </div>
   );
 }

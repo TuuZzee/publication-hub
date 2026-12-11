@@ -1,5 +1,9 @@
 const en = {
   posts: "Manage posts",
+  account: "Account",
+  preview: "Preview draft",
+  hidePreview: "Hide preview",
+  untitledPreview: "Untitled draft",
   login: "Administrator sign-in",
   loginRequiresJavaScript: "Enable JavaScript to sign in.",
   signIn: "Sign in",
@@ -69,6 +73,10 @@ const en = {
 
 const ko: typeof en = {
   posts: "게시물 관리",
+  account: "계정",
+  preview: "초안 미리보기",
+  hidePreview: "미리보기 닫기",
+  untitledPreview: "제목 없는 초안",
   login: "관리자 로그인",
   loginRequiresJavaScript: "로그인하려면 JavaScript를 활성화하세요.",
   signIn: "로그인",

@@ -3,7 +3,8 @@
 import { AdminLink } from "@/components/admin/admin-link";
 import type { Post } from "@publication-hub/contracts";
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, useState, type SubmitEvent } from "react";
+import { useEffect, useId, useRef, useState, type SubmitEvent } from "react";
+import { MarkdownContent } from "@/components/markdown-content";
 import { PublicationDate } from "@/components/reader-ui";
 import { Button } from "@/components/ui/button";
 import { createAdminDraft, mutateAdminPost, type PostAction } from "@/lib/admin-client";
@@ -44,6 +45,8 @@ export function PostEditor({
   const changes = post ? draftChanges(fields, post) : {};
   const dirty = post ? Object.keys(changes).length > 0 : Object.values(fields).some(Boolean);
   const actions = postActions(post?.status ?? "draft", dirty);
+  const previewId = useId();
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   useEffect(() => {
     if (!created) return;
@@ -91,6 +94,7 @@ export function PostEditor({
         window.location.replace("/admin/posts");
         return;
       }
+      if (action === "publish") setPreviewOpen(false);
       setPost(result.data);
       setFields(draftFields(result.data));
       setFeedback(action === "save" ? "saved" : action === "publish" ? "published" : "unpublished");
@@ -210,9 +214,41 @@ export function PostEditor({
             <Button disabled={!ready || pending || (!!post && !dirty)} onClick={cancel}>
               {t("cancel")}
             </Button>
+            <Button
+              disabled={!ready || pending}
+              aria-expanded={previewOpen}
+              aria-controls={previewId}
+              onClick={() => setPreviewOpen((open) => !open)}
+            >
+              {t(previewOpen ? "hidePreview" : "preview")}
+            </Button>
           </div>
         )}
       </form>
+      {actions.editable && (
+        <section
+          id={previewId}
+          aria-label={t("preview")}
+          hidden={!previewOpen}
+          className="rounded-md border border-border bg-background px-5 py-7 sm:px-8"
+        >
+          {previewOpen && (
+            <article className="mx-auto max-w-[65ch]">
+              <header className="border-b border-border pb-5">
+                <h2 className="text-3xl font-semibold tracking-tight">
+                  {fields.title.trim() ? fields.title : t("untitledPreview")}
+                </h2>
+                {fields.summary.trim() && (
+                  <p className="mt-3 text-lg text-muted-foreground">{fields.summary}</p>
+                )}
+              </header>
+              <div className="pt-5">
+                <MarkdownContent body={fields.body} />
+              </div>
+            </article>
+          )}
+        </section>
+      )}
       {post && (
         <div className="space-y-3 border-t border-border pt-4">
           <div className="flex flex-wrap items-center gap-3">

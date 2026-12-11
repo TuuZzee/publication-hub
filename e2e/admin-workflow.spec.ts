@@ -16,6 +16,8 @@ test("guards private pages and renders an unavailable API as an error", async ({
   request,
   page,
 }, info) => {
+  await page.goto("/");
+  await expect(page.locator('summary[aria-label="Account"]')).toHaveCount(0);
   for (const path of [
     "/admin/posts",
     "/admin/posts/new",
@@ -81,6 +83,14 @@ test("signs in through the real API and manages a draft through its full lifecyc
   await expect(page.getByRole("link", { name: "Private draft fixture" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Notes from the riverside" })).toBeVisible();
 
+  await page.goto("/");
+  const account = page.locator('summary[aria-label="Account"]');
+  await account.click();
+  const accountPanel = page.getByRole("group", { name: "Account" });
+  await expect(accountPanel.getByText(email, { exact: true })).toBeVisible();
+  await accountPanel.getByRole("link", { name: "Manage posts" }).click();
+  await expect(page).toHaveURL("/admin/posts");
+
   const session = await (await context.request.get("/api/auth/session")).json();
   const html = await context.request.get("/admin/posts");
   expect(html.headers()["cache-control"]).toContain("no-store");
@@ -116,10 +126,26 @@ test("signs in through the real API and manages a draft through its full lifecyc
   await page.getByLabel("Markdown body").fill("# Edited version\n\nPreserve this line");
   await expect(page.getByText("You have unsaved changes.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeDisabled();
+  await page
+    .getByLabel("Markdown body")
+    .fill(
+      "# Unsaved preview\n\n**Preview text**\n\n<script>window.draftPreviewExecuted = true</script>\n\n[Unsafe](javascript:alert%281%29)",
+    );
+  await page.getByRole("button", { name: "Preview draft" }).click();
+  const preview = page.getByRole("region", { name: "Preview draft" });
+  await expect(preview.getByRole("heading", { name: "Unsaved preview" })).toBeVisible();
+  await expect(preview.locator("strong")).toHaveText("Preview text");
+  await expect(preview.locator("script, a")).toHaveCount(0);
+  expect((await context.request.get(`/posts/${slug}`)).status()).toBe(404);
+  await page.getByRole("button", { name: "Hide preview" }).click();
+  await expect(preview).toBeHidden();
+  await page.getByLabel("Markdown body").fill("# Edited version\n\nPreserve this line");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText("Draft saved.")).toBeVisible();
   await page.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(page.getByText("Post published.")).toBeVisible();
+  await expect(page.getByText("Published", { exact: true })).toHaveCSS("color", "rgb(22, 101, 52)");
+  await expect(page.getByRole("button", { name: "Preview draft" })).toBeHidden();
   await expect(page.getByLabel("Markdown body")).toHaveAttribute("readonly", "");
   await expect(page.getByRole("link", { name: "View public article" })).toHaveAttribute(
     "href",
@@ -147,7 +173,8 @@ test("signs in through the real API and manages a draft through its full lifecyc
   await remove.getByRole("button", { name: "Delete draft" }).click();
   await expect(page).toHaveURL("/admin/posts");
   await expect(page.getByRole("link", { name: "Administrator workflow fixture" })).toBeHidden();
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await account.click();
+  await accountPanel.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL("/admin/login");
   await page.goBack();
   await expect(page).toHaveURL("/admin/login");

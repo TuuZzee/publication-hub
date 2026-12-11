@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
-import { AdminNavigation } from "./admin-ui";
+import { useTranslations } from "next-intl";
+import { AdminLink } from "./admin-link";
+import { adminLink } from "./admin-ui";
 
 export function AdminFrame({ children }: { children: ReactNode }) {
+  const t = useTranslations("admin");
   const content = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -24,7 +27,9 @@ export function AdminFrame({ children }: { children: ReactNode }) {
 
   return (
     <div ref={content} className="space-y-7">
-      <AdminNavigation />
+      <AdminLink href="/admin/posts" className={adminLink}>
+        {t("back")}
+      </AdminLink>
       {children}
     </div>
   );
