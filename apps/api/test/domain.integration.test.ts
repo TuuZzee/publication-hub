@@ -148,7 +148,7 @@ it("upgrades the M0 migrations while preserving a stored session and the existin
     await applyMigrations(m0);
     await applyMigrations(m0);
     const after = await m0.pool.query("SELECT hash FROM drizzle.__drizzle_migrations ORDER BY id");
-    expect(after.rows).toHaveLength(3);
+    expect(after.rows).toHaveLength(journal.entries.length);
     expect(after.rows.slice(0, 2)).toEqual(before.rows);
     expect(await m0.db.select().from(userSessions)).toEqual([session]);
     expect(await m0.db.select().from(posts)).toEqual([]);

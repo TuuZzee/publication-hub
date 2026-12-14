@@ -21,6 +21,7 @@ import {
   UpdateDraftSchema,
 } from "@publication-hub/contracts";
 import type { ZodType } from "zod";
+import { draftCreationScope } from "../integrations/draft-scope.ts";
 import { authAndAdminPaths } from "./admin-paths.ts";
 
 function fromZod(schema: ZodType, io: "input" | "output" = "output") {
@@ -114,9 +115,41 @@ export function createOpenApiDocument() {
         },
       },
       ...authAndAdminPaths(postHeaders),
+      "/api/integrations/drafts": {
+        post: {
+          operationId: "createIntegrationDraft",
+          summary: "Create an unpublished draft with a machine credential",
+          description: `Requires \`${draftCreationScope}\`. Uses no browser session or CSRF header.`,
+          security: [{ ScopedDraftBearer: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/CreateDraft" } },
+            },
+          },
+          responses: {
+            "201": {
+              description: "New draft with no publication timestamp",
+              headers: postHeaders,
+              content: { "application/json": { schema: { $ref: "#/components/schemas/Post" } } },
+            },
+            "400": { ...error, description: "VALIDATION_FAILED" },
+            "401": { ...error, description: "INVALID_API_KEY" },
+            "403": { ...error, description: "INSUFFICIENT_SCOPE" },
+            "409": { ...error, description: "SLUG_CONFLICT" },
+            "413": { ...error, description: "VALIDATION_FAILED (request exceeds the JSON limit)" },
+            "500": { ...error, description: "INTERNAL_ERROR" },
+          },
+        },
+      },
     },
     components: {
       securitySchemes: {
+        ScopedDraftBearer: {
+          type: "http",
+          scheme: "bearer",
+          description: "Restricted machine credential for creating unpublished drafts.",
+        },
         AdminSession: {
           type: "apiKey",
           in: "cookie",

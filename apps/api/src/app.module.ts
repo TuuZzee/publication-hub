@@ -3,6 +3,7 @@ import { HealthResponseSchema } from "@publication-hub/contracts";
 import { AuthModule } from "./auth/auth.module.ts";
 import { DatabaseModule, DatabaseService } from "./database/database.module.ts";
 import { ReadinessController } from "./health/readiness.controller.ts";
+import { IntegrationsModule } from "./integrations/integrations.module.ts";
 import { DocsController } from "./openapi/docs.controller.ts";
 import { PostsModule } from "./posts/posts.module.ts";
 import type { SessionConfig } from "./session/config.ts";
@@ -27,9 +28,10 @@ export class AppModule {
   ): DynamicModule {
     const database = DatabaseModule.register(url);
     const auth = AuthModule.register(database, config);
+    const posts = PostsModule.register(database, auth);
     return {
       module: AppModule,
-      imports: [database, auth, PostsModule.register(database, auth)],
+      imports: [database, auth, posts, IntegrationsModule.register(database, posts)],
       controllers: [
         ...(fixtureController ? [fixtureController] : []),
         ...(docsEnabled ? [DocsController] : []),

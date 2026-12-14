@@ -14,7 +14,9 @@
     "start:fixture": "node --env-file-if-exists=../../.env dist/session-fixture-server.js",
     "openapi:generate": "node dist/openapi/main.js",
     "admin:bootstrap": "node --env-file-if-exists=../../.env dist/cli/admin-bootstrap.js",
-    "db:seed": "node --env-file-if-exists=../../.env dist/cli/seed.js"
+    "db:seed": "node --env-file-if-exists=../../.env dist/cli/seed.js",
+    "api-key:issue": "node --env-file-if-exists=../../.env dist/cli/api-key.js issue",
+    "api-key:revoke": "node --env-file-if-exists=../../.env dist/cli/api-key.js revoke"
   },
   "dependencies": {
     "@nestjs/common": "12.6.3",

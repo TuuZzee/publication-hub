@@ -27,6 +27,7 @@ it("generates a deterministic, valid OpenAPI document for the implemented public
     "/api/admin/posts/{id}",
     "/api/admin/posts/{id}/publish",
     "/api/admin/posts/{id}/unpublish",
+    "/api/integrations/drafts",
   ]);
 });
 
@@ -106,4 +107,25 @@ it("documents cookie authentication, CSRF and revision headers", () => {
     "X-Expected-Updated-At",
   ]);
   expect(paths["/api/admin/posts/{id}"].delete.responses["204"]).not.toHaveProperty("content");
+});
+
+it("documents draft-only Bearer access with the shared draft and post schemas", () => {
+  const { paths, components } = createOpenApiDocument();
+  const { post } = paths["/api/integrations/drafts"];
+  expect(components.securitySchemes.ScopedDraftBearer).toMatchObject({
+    type: "http",
+    scheme: "bearer",
+  });
+  expect(post.security).toEqual([{ ScopedDraftBearer: [] }]);
+  expect(post.description).toContain("posts:draft:create");
+  expect(post.requestBody).toEqual(paths["/api/admin/posts"].post.requestBody);
+  expect(post.responses["201"].content).toEqual(
+    paths["/api/admin/posts"].post.responses["201"].content,
+  );
+  expect(post.responses["201"].headers).toMatchObject({
+    "X-Request-Id": expect.any(Object),
+    "Cache-Control": { schema: { const: "no-store" } },
+  });
+  expect(post.responses["401"].description).toBe("INVALID_API_KEY");
+  expect(post.responses["403"].description).toBe("INSUFFICIENT_SCOPE");
 });

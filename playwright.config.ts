@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
+import { generateDraftToken, hashDraftToken } from "./apps/api/src/integrations/draft-token";
 
 const webOrigin = "http://127.0.0.1:3100";
 const apiOrigin = "http://127.0.0.1:4100";
@@ -9,6 +10,8 @@ const emptyApiOrigin = "http://127.0.0.1:4101";
 const rateLimitApiOrigin = "http://127.0.0.1:4102";
 process.env.PH_E2E_ADMIN_EMAIL = "browser-admin@example.test";
 process.env.PH_E2E_ADMIN_PASSWORD ??= randomBytes(32).toString("base64url");
+
+process.env.PH_E2E_DRAFT_TOKEN ??= generateDraftToken();
 
 const webEnv = { API_INTERNAL_ORIGIN: apiOrigin, PUBLIC_BASE_URL: webOrigin };
 
@@ -56,6 +59,8 @@ export default defineConfig({
         NODE_ENV: "test",
         ENABLE_API_DOCS: "true",
         PH_E2E_READER_FIXTURE: "1",
+        PH_E2E_DRAFT_HASH: hashDraftToken(process.env.PH_E2E_DRAFT_TOKEN),
+        PH_E2E_DRAFT_TOKEN: "",
         HOST: "127.0.0.1",
         PORT: "4100",
         PUBLIC_BASE_URL: webOrigin,

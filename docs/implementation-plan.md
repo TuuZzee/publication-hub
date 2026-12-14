@@ -2,7 +2,7 @@
 
 **Version:** 0.2  
 **Updated:** 2026-12-07  
-**Status:** M0 and M1 are complete. M2 acceptance is complete locally through PR-10, the current review slice. Hosted PR CI and deployment verification are pending.
+**Status:** M0 through M2 are complete. M2 passed [PR-10 workspace checks](https://github.com/TuuZzee/publication-hub/actions/runs/49230045960). Scoped API credentials and the draft-only endpoint are the current M3 review slice in PR-11.
 **Repository:** `publication-hub`  
 **References:** `docs/PRD.md`, `docs/technical-design.md`, `docs/adr/`
 
@@ -149,7 +149,7 @@ A new local admin can be provisioned securely; all post operations work by REST;
 
 ### M2 gate
 
-The local M2 gate covers the full reader and protected editor workflow in English and Korean, plus keyboard, responsive, accessibility, and session-security checks. Hosted PR CI and M4 HTTPS and ingress verification remain pending.
+The local M2 gate covers the full reader and protected editor workflow in English and Korean, plus keyboard, responsive, accessibility, and session-security checks. GitHub Actions verified the M2 gate on PR-10. Production HTTPS and ingress verification remain in M4.
 
 ## 6. M3 - Local MCP integration
 

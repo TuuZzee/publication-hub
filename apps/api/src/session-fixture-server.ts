@@ -4,7 +4,9 @@ import { provisionAdmin } from "./auth/provision-admin.ts";
 import { ConfigurationError, readListenConfig } from "./config.ts";
 import { DatabaseService } from "./database/database.module.ts";
 import { applyMigrations } from "./database/migrations.ts";
+import { apiCredentials } from "./database/schema.ts";
 import { createIsolatedDatabase } from "./database/test-database.ts";
+import { draftCreationScope } from "./integrations/draft-scope.ts";
 import { prepareReaderFixture } from "./session/reader-fixture.ts";
 import { SessionFixtureController } from "./session/fixture.controller.ts";
 
@@ -35,6 +37,14 @@ async function startFixture() {
     const db = new DatabaseService(database);
     if (process.env.PH_E2E_READER_FIXTURE === "1") {
       await prepareReaderFixture(database.db);
+      const keyHash = process.env.PH_E2E_DRAFT_HASH;
+      if (keyHash) {
+        await database.db.insert(apiCredentials).values({
+          keyHash,
+          scope: draftCreationScope,
+          expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+        });
+      }
     }
     const { PH_E2E_ADMIN_EMAIL, PH_E2E_ADMIN_PASSWORD } = process.env;
     if (PH_E2E_ADMIN_EMAIL && PH_E2E_ADMIN_PASSWORD) {
