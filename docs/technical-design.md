@@ -4,7 +4,7 @@
 **Updated:** 2026-12-07  
 **Source requirements:** `docs/PRD.md`  
 **Repository:** `publication-hub`  
-**Status:** M0 and M1 are complete. M2 PR-08 completed the public reader, theme, and client localization. PR-09 adds protected administrator pages.
+**Status:** M0 and M1 are complete. M2 PR-08 completed the public reader, theme, and client localization. PR-09 completed protected administrator pages. PR-10 verifies the browser workflows and accessibility.
 
 ## 1. Accepted architecture decisions
 
@@ -228,6 +228,7 @@ Administrator listing uses the shared summary and pagination DTOs with `updatedA
 
 Each administrator page verifies `GET /api/auth/session` before rendering protected content. Server reads forward only the expected session cookie and validate the existing contracts. The page payload excludes the session response and its CSRF token. Browser mutations retrieve the token via same-origin session status, keep it in memory for that operation, and submit the last-seen revision when required. NestJS validates permissions, Origin, CSRF, and post state. Administrator links and auth transitions use document navigation to get fresh protected data. The editor applies successful mutation responses locally and preserves unsaved fields on revision conflicts.
 
+A dirty editor registers a browser leave warning for document navigation and reload. Successful creation or deletion, an explicitly confirmed reload, and a confirmed successful sign-out release that warning before navigating. The browser controls prompt text and availability. The account menu discards displayed identity when it cannot verify session status and keeps a retry action available.
 
 ## 9. Client-only localization (no localized URLs)
 

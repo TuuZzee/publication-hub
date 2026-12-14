@@ -1,9 +1,11 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { AccountMenu } from "@/components/admin/account-menu";
+import { AdminLink } from "@/components/admin/admin-link";
 import { ReaderLink } from "@/components/reader-link";
 import { useSelectLocale } from "@/i18n/locale-provider";
 import { themePreference, themePreferences } from "@/lib/theme";
@@ -28,6 +30,7 @@ function closeDropdown(
 
 export function SiteHeader() {
   const t = useTranslations("site");
+  const HomeLink = usePathname().startsWith("/admin") ? AdminLink : ReaderLink;
   const locale = useLocale();
   const selectLocale = useSelectLocale();
   const { theme, setTheme } = useTheme();
@@ -73,9 +76,9 @@ export function SiteHeader() {
       </a>
       <header className="border-b border-border">
         <div className="site-container flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-4 sm:py-5">
-          <ReaderLink href="/" className="brand font-semibold tracking-tight">
+          <HomeLink href="/" className="brand font-semibold tracking-tight">
             {t("home")}
-          </ReaderLink>
+          </HomeLink>
           <div ref={controls} className="ms-auto flex shrink-0 items-center gap-2">
             <details className="header-dropdown" name="reader-preferences">
               <summary aria-label={t("languageSelection", { code: languageCode })}>

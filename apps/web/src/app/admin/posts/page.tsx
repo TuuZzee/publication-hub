@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import { AdminFrame } from "@/components/admin/admin-frame";
 import { AdminLink } from "@/components/admin/admin-link";
 import { adminAction, AdminHeading, AdminReadError, AdminText } from "@/components/admin/admin-ui";
@@ -8,7 +7,7 @@ import { readPagination } from "@/lib/pagination";
 
 type Query = Record<string, string | string[] | undefined>;
 
-async function AdminFeed({ query }: { query: Query }) {
+async function renderAdminFeed(query: Query) {
   const parsed = readPagination(query);
   if (!parsed.success)
     return (
@@ -23,6 +22,8 @@ async function AdminFeed({ query }: { query: Query }) {
 export default async function AdminPostsPage({ searchParams }: { searchParams: Promise<Query> }) {
   const sessionError = await requireAdmin();
   if (sessionError) return <AdminReadError error={sessionError} />;
+  // Resolve list data before React hydrates and applies the saved browser locale.
+  const feed = await renderAdminFeed(await searchParams);
   return (
     <AdminFrame>
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -31,15 +32,7 @@ export default async function AdminPostsPage({ searchParams }: { searchParams: P
           <AdminText name="newPost" />
         </AdminLink>
       </div>
-      <Suspense
-        fallback={
-          <p role="status">
-            <AdminText name="loading" />
-          </p>
-        }
-      >
-        <AdminFeed query={await searchParams} />
-      </Suspense>
+      {feed}
     </AdminFrame>
   );
 }

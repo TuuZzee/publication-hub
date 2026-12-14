@@ -20,6 +20,7 @@ import type { AdminFailure } from "@/lib/admin-response";
 import { adminLink, AdminError, AdminField, fieldControl, StatusBadge } from "./admin-ui";
 import { ConfirmDialog, type Confirmation } from "./confirm-dialog";
 
+import { allowDraftNavigation, guardUnsavedDraft } from "./draft-navigation";
 import { useFormReady } from "./use-form-ready";
 
 const fieldNames = ["title", "slug", "summary", "body"] as const;
@@ -55,6 +56,16 @@ export function PostEditor({
     window.history.replaceState(null, "", url);
   }, [created]);
 
+  useEffect(() => {
+    if (dirty) return guardUnsavedDraft();
+  }, [dirty]);
+
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (error && !pending)
+      form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [error, pending]);
+
   async function run(action: PostAction) {
     if (!ready || busy.current) return;
     setError(undefined);
@@ -74,6 +85,7 @@ export function PostEditor({
       if (creation?.success) {
         const result = await createAdminDraft(creation.data);
         if (result.ok) {
+          allowDraftNavigation();
           window.location.replace(`/admin/posts/${result.data.id}?created=1`);
         } else {
           setError(result);
@@ -91,6 +103,7 @@ export function PostEditor({
         return;
       }
       if (!result.data) {
+        allowDraftNavigation();
         window.location.replace("/admin/posts");
         return;
       }
@@ -125,8 +138,10 @@ export function PostEditor({
   }
 
   function confirm(action: Confirmation) {
-    if (action === "reload") window.location.reload();
-    else void run(action);
+    if (action === "reload") {
+      allowDraftNavigation();
+      window.location.reload();
+    } else void run(action);
   }
 
   return (
@@ -161,7 +176,7 @@ export function PostEditor({
         </p>
       )}
       {!actions.editable && <p className="text-sm text-muted-foreground">{t("readOnly")}</p>}
-      <form method="post" onSubmit={submit} className="grid gap-5" aria-busy={pending}>
+      <form ref={form} method="post" onSubmit={submit} className="grid gap-5" aria-busy={pending}>
         {fieldNames.map((name) => {
           const required = name !== "summary";
           const readOnly = !ready || pending || !actions.editable || (name === "slug" && !!post);

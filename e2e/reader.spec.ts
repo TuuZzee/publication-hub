@@ -163,7 +163,7 @@ test("keeps language, URL and article text stable and adapts the date", async ({
   await expect(date).toContainText("Published");
   await page
     .locator("summary")
-    .and(page.getByLabel("Language (EN)", { exact: true }))
+    .and(page.getByLabel("EN Language", { exact: true }))
     .click();
   await page.getByRole("button", { name: "한국어" }).click();
   await expect(page).toHaveURL(detail);
@@ -223,7 +223,7 @@ test("navbar dropdowns share one open panel and return focus after keyboard sele
   page,
 }) => {
   await page.goto("/");
-  const language = page.locator("summary").and(page.getByLabel("Language (EN)", { exact: true }));
+  const language = page.locator("summary").and(page.getByLabel("EN Language", { exact: true }));
   const theme = page.locator("summary").and(page.getByLabel("Theme", { exact: true }));
   const languages = page.getByRole("group", { name: "Language" });
   const themes = page.getByRole("group", { name: "Theme" });

@@ -1,6 +1,6 @@
 # Development guide
 
-Publishing Hub is a TypeScript publishing service for a single administrator and anonymous readers. The repository slug is `publication-hub`. M0 established the workspace, PostgreSQL sessions, same-origin routing, browser localization, and the test infrastructure. M1 PR-04 established the domain schema, shared contracts, standard errors, and OpenAPI. PR-06 completed the authenticated administrator API. M1 concluded with structured diagnostics, private database readiness, and opt-in local API docs. M2 PR-08 completed the public reader. PR-09 adds the protected administrator workflow.
+Publishing Hub is a TypeScript publishing service for a single administrator and anonymous readers. The repository slug is `publication-hub`. M0 established the workspace, PostgreSQL sessions, same-origin routing, browser localization, and the test infrastructure. M1 PR-04 established the domain schema, shared contracts, standard errors, and OpenAPI. PR-06 completed the authenticated administrator API. M1 concluded with structured diagnostics, private database readiness, and opt-in local API docs. M2 PR-08 completed the public reader. PR-09 completed the protected administrator workflow. PR-10 verifies the public and administrator interfaces.
 
 ## Getting started
 
@@ -149,6 +149,14 @@ Playwright starts the production web build on port 3100 and the test NestJS entr
 
 The PR workflow runs `pnpm check`, starts and migrates the Compose test database, runs integration tests, installs Chromium with `pnpm exec playwright install --with-deps chromium`, and runs the smoke tests.
 
+### Browser accessibility coverage
+
+Run the full browser suite with `pnpm test:e2e`. To focus on axe and keyboard checks, run `pnpm test:e2e e2e/accessibility.spec.ts` after the web build and test database setup.
+
+The English and Korean lifecycle tests cover sign-in, draft creation and editing, preview, publication, unpublishing, deletion, and sign-out. Targeted tests verify focus order, skip navigation, associated field errors, dialog actions, unsafe navigation, session loss, account-menu recovery, and protected browser history. Responsive checks use 320px, 375px, 768px, and 1280px widths, with a narrow editor and long Markdown case. Theme checks cover system behavior, explicit preferences, and representative light and dark contrast.
+
+The test-only dependency `@axe-core/playwright@4.14.1` runs applicable WCAG 2.0, 2.1, and 2.2 A/AA rules across ten states, including both public page types, login, the administrator list and forms, inline validation, preview, read-only detail, and an open confirmation. Chromium automation and keyboard checks cover these states. A screen-reader audit, other browser engines, and deployment-specific HTTPS and ingress verification remain outside this run.
+
 ## Dependency maintenance
 
 Run `pnpm audit:deps` during dependency updates and regular maintenance. Review and track reported advisories. Prefer an exact, compatible patched version that meets the 72-hour release-age policy. Review the lockfile changes and run a frozen install and the relevant checks before merging.
@@ -168,11 +176,11 @@ After building and migrating, provision an administrator with the CLI below and 
 - `/admin/posts/new` creates a draft. Its slug is fixed after creation.
 - `/admin/posts/[id]` edits or deletes a draft, publishes it, or unpublishes a read-only post. Clear the summary field and save to remove the summary.
 
-Each protected page checks the session with an uncached server request. Browser writes use the same-origin API rewrite and retrieve a session-bound CSRF token immediately before the request. The token stays in memory and credentials stay out of application storage and page payloads. Login and logout re-enter the app through a document navigation so page access reflects the new cookie. Admin links recheck the session on each document request. The admin frame hides restored back/forward snapshots while it reloads to verify session access.
+Each protected page checks the session with an uncached server request. Browser writes use the same-origin API rewrite and retrieve a session-bound CSRF token immediately before the request. The token stays in memory and credentials stay out of application storage and page payloads. Login and logout re-enter the app through a document navigation so page access reflects the new cookie. Admin links recheck the session on each document request. The admin frame hides restored back/forward snapshots while it reloads to verify session access. The account menu removes the administrator email when session status is unavailable and offers a retry.
 
-Writes use the last-seen `updatedAt` as the revision precondition. On a conflict, the editor keeps its text and requires an explicit reload to open the new revision. Save or cancel edits before publishing. Unpublishing and deleting require confirmation. A published post is read-only until unpublished.
+Writes use the last-seen `updatedAt` as the revision precondition. On a conflict, the editor keeps its text and requires an explicit reload to open the new revision. Save or cancel edits before publishing. Unpublishing and deleting require confirmation. Browsers can warn before leaving a dirty editor. Explicitly confirming a conflict reload discards the edits without a second prompt. A published post is read-only until unpublished.
 
-The administrator UI requires JavaScript for sign-in and mutations. The Chromium suite uses disposable PostgreSQL, a provisioned fixture administrator, and separate draft records for the UI workflow. PR-10 expands keyboard, accessibility, responsive, and locale coverage.
+The administrator UI requires JavaScript for sign-in and mutations. The Chromium suite uses disposable PostgreSQL, a provisioned fixture administrator, and separate draft records for the UI workflow. The suite uses one Chromium worker and disposable fixture databases. Tests create uniquely identified posts and clean them up through the API. Login throttling runs in a separate fixture process so it cannot exhaust other tests’ login allowance.
 
 ## Administrator API and local data
 
