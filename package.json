@@ -17,7 +17,9 @@
     "audit:deps": "pnpm audit",
     "admin:bootstrap": "pnpm --filter @publication-hub/api admin:bootstrap",
     "admin:reset-local": "bash scripts/reset-local-admin.sh",
-    "db:seed": "pnpm --filter @publication-hub/api db:seed"
+    "db:seed": "pnpm --filter @publication-hub/api db:seed",
+    "api-key:issue": "pnpm --silent --filter @publication-hub/api api-key:issue",
+    "api-key:revoke": "pnpm --silent --filter @publication-hub/api api-key:revoke"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

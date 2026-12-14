@@ -4,7 +4,7 @@
 **Updated:** 2026-12-07  
 **Source requirements:** `docs/PRD.md`  
 **Repository:** `publication-hub`  
-**Status:** M0 and M1 are complete. M2 PR-08 completed the public reader, theme, and client localization. PR-09 completed protected administrator pages. PR-10 verifies the browser workflows and accessibility.
+**Status:** M0 through M2 are complete. M3 PR-11 adds scoped API credentials and a draft-only REST endpoint.
 
 ## 1. Accepted architecture decisions
 
@@ -139,7 +139,7 @@ M0 creates `public.user_sessions` through a Drizzle migration and configures `ex
 
 ### `api_credentials`
 
-`id` UUID PK; `key_hash` unique; `scope='posts:draft:create'`; created/expiry/revocation timestamps. Create cryptographically strong random tokens via an explicit CLI, print plaintext once, store only a one-way hash, and check revocation and scope on every request. Never log the bearer value.
+`id` UUID PK; `key_hash` unique; `scope='posts:draft:create'`; created/expiry/revocation timestamps. A trusted operator issues an opaque token from 32 bytes of Node.js cryptographic randomness. The CLI prints it once after persistence. PostgreSQL stores the SHA-256 hex digest of the entire token under a unique index. The integration guard accepts Bearer authentication only. Each request checks the digest, expiration, revocation, and exact scope before calling the same draft service used by the administrator API. The credential table has no administrator foreign key, so replacing the local administrator preserves machine credential lifetimes. Browser authorization continues to require its separate session and CSRF checks.
 
 **Migrations:** Drizzle Kit-generated, reviewed SQL changes applied as a controlled deployment step; no implicit automatic migration on every API startup. The API connects at startup when `DATABASE_URL` is set. Integration tests use `TEST_DATABASE_URL` to reach a separate loopback-only PostgreSQL instance and create a fresh database per suite.
 

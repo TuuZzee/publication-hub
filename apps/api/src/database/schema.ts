@@ -10,6 +10,7 @@ import {
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
+import { draftCreationScope } from "../integrations/draft-scope.ts";
 
 // Matches connect-pg-simple's store layout. The application owns this migration.
 export const userSessions = pgTable(
@@ -66,5 +67,25 @@ export const adminUsers = pgTable(
       sql`${table.email} = lower(${table.email}) AND ${table.email} ~ '^[^[:space:]@]+@[^[:space:]@]+$'`,
     ),
     check("admin_users_password_hash_nonblank", sql`${table.passwordHash} ~ '[^[:space:]]'`),
+  ],
+);
+
+export const apiCredentials = pgTable(
+  "api_credentials",
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    keyHash: varchar("key_hash", { length: 64 })
+      .notNull()
+      .unique("api_credentials_key_hash_unique"),
+    scope: text().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (table) => [
+    check("api_credentials_key_hash_format", sql`${table.keyHash} ~ '^[0-9a-f]{64}$'`),
+    check("api_credentials_scope", sql`${table.scope} = '${sql.raw(draftCreationScope)}'`),
+    check("api_credentials_expiration", sql`${table.expiresAt} > ${table.createdAt}`),
+    check("api_credentials_revocation", sql`${table.revokedAt} >= ${table.createdAt}`),
   ],
 );

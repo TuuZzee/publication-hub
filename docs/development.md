@@ -1,6 +1,6 @@
 # Development guide
 
-Publishing Hub is a TypeScript publishing service for a single administrator and anonymous readers. The repository slug is `publication-hub`. M0 established the workspace, PostgreSQL sessions, same-origin routing, browser localization, and the test infrastructure. M1 PR-04 established the domain schema, shared contracts, standard errors, and OpenAPI. PR-06 completed the authenticated administrator API. M1 concluded with structured diagnostics, private database readiness, and opt-in local API docs. M2 PR-08 completed the public reader. PR-09 completed the protected administrator workflow. PR-10 verifies the public and administrator interfaces.
+Publishing Hub is a TypeScript publishing service for a single administrator and anonymous readers. The repository slug is `publication-hub`. M0 established the workspace, PostgreSQL sessions, same-origin routing, browser localization, and the test infrastructure. M1 PR-04 established the domain schema, shared contracts, standard errors, and OpenAPI. PR-06 completed the authenticated administrator API. M1 concluded with structured diagnostics, private database readiness, and opt-in local API docs. M2 PR-08 completed the public reader. PR-09 completed the protected administrator workflow. PR-10 verified the public and administrator interfaces. M3 PR-11 adds scoped machine credentials and the draft-only REST endpoint.
 
 ## Getting started
 
@@ -197,3 +197,27 @@ Administrator list and detail endpoints are `GET /api/admin/posts` and `GET /api
 The login limiter permits five failed or pending checks per directly connected socket peer in a fixed 60-second window. Success refunds the attempt. The process allows five concurrent credential checks across all peers. It retains at most 256 peer windows, reclaims expired entries when admitting new peers, and uses one shared overflow window for excess or unidentified peers. Browser traffic from a single Next.js proxy shares that proxy's budget. The limiter ignores forwarding headers and email addresses. Validate the actual ingress path before relying on per-browser identification, and revisit the process-local design before scaling out.
 
 Playwright creates a fresh PostgreSQL database and a random administrator password for the browser run. The existing fixture server is loopback-only and test-only. Production requires a reachable `DATABASE_URL`, a random `SESSION_SECRET`, an HTTPS `PUBLIC_BASE_URL`, and `ENABLE_API_DOCS=false`. Configure `API_INTERNAL_ORIGIN` for the Next.js build and server. Set `TRUSTED_PROXY_IP` only to the immediate proxy's literal IP after confirming that it replaces client-supplied forwarding headers. M4 needs to verify Railway private networking, the API-local readiness probe, proxy behavior, and the browser login/logout roundtrip over real TLS with the Secure, HttpOnly, SameSite=Lax, host-only `__Host-ph.sid` cookie. Local tests simulate HTTPS and exercise the real loopback rewrite.
+
+## Draft-only integration credentials
+
+Build the API and contracts with `pnpm build` and apply the migration with `pnpm db:migrate` before issuing a credential. Both CLI commands use `DATABASE_URL` and require database access from a trusted operator environment. Issuance requires permission to insert credential rows and read their generated IDs. Revocation requires permission to read IDs and update revocation timestamps. Review the target database before running either command.
+
+Issue a credential with `pnpm api-key:issue --expires-in-days 30`. Choose a whole number from 1 to 365. The CLI writes the token once to stdout after PostgreSQL saves its hash. It writes the credential ID, scope, and expiration to stderr. Keep the ID for revocation and store the token in a private secret store. Keep the token out of tracked files, command arguments, shell history, and diagnostic output.
+
+To verify a newly issued credential locally, capture it in a shell variable and send it through curl's configuration input. This example uses the default loopback web origin and creates one draft. Pick a fresh slug on a subsequent run.
+
+```sh
+draft_token="$(pnpm --silent api-key:issue --expires-in-days 30)"
+printf 'header = "Authorization: Bearer %s"\n' "$draft_token" |
+  curl --fail-with-body --config - \
+    --header 'Content-Type: application/json' \
+    --data '{"title":"Integration smoke check","slug":"integration-smoke-check","body":"# Draft"}' \
+    http://127.0.0.1:3000/api/integrations/drafts
+unset draft_token
+```
+
+A successful request returns HTTP 201 with a draft and `publishedAt: null`. The administrator can open it from the post list, and public reads return 404 for its slug. Use the response's `X-Request-Id` to correlate an error. HTTP 401 `INVALID_API_KEY` covers missing, malformed, unknown, expired, and revoked credentials. HTTP 403 `INSUFFICIENT_SCOPE` covers a scope mismatch. HTTP 400 `VALIDATION_FAILED` means the draft fields need correction, and HTTP 409 `SLUG_CONFLICT` means the slug is already in use.
+
+Run `pnpm api-key:revoke --id "<credential-uuid>"` with the ID from issuance. Revoking an already-revoked ID succeeds without changing its original revocation time. An unknown ID exits with an error. To rotate, issue a replacement, update the consumer, then revoke the prior ID. Expired credentials must be replaced. Machine credentials remain independent when the local administrator is replaced.
+
+PR-12 will use the token from private local MCP configuration. M4 will verify production HTTPS and ingress handling. NestJS rejects duplicate Authorization fields it receives and rejects comma-joined values. The current Next.js rewrite forwards only one of two duplicate Authorization fields in an HTTP/1.1 request. Production ingress must reject duplicates before forwarding requests to Next.js.
