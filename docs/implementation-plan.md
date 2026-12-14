@@ -2,7 +2,7 @@
 
 **Version:** 0.2  
 **Updated:** 2026-12-07  
-**Status:** M0 and M1 are complete. M2 PR-08 is complete. PR-09 is the current slice.
+**Status:** M0 and M1 are complete. M2 acceptance is complete locally through PR-10, the current review slice. Hosted PR CI and deployment verification are pending.
 **Repository:** `publication-hub`  
 **References:** `docs/PRD.md`, `docs/technical-design.md`, `docs/adr/`
 
@@ -126,7 +126,7 @@ A new local admin can be provisioned securely; all post operations work by REST;
 
 **Exit:** Public posts are readable in either UI language with stable URLs and both light/dark themes.
 
-### PR-09: Protected admin workflow (current)
+### PR-09: Protected admin workflow (complete)
 
 **Deliver:**
 - `/admin/login`, `/admin/posts`, `/admin/posts/new`, `/admin/posts/[id]`.
@@ -137,7 +137,7 @@ A new local admin can be provisioned securely; all post operations work by REST;
 
 **Exit:** One administrator completes the workflow through the web without direct API tooling.
 
-### PR-10: Playwright and accessibility verification
+### PR-10: Playwright and accessibility verification (current)
 
 **Deliver:**
 - Full browser flow: login -> create draft -> publish -> public read -> unpublish -> verify not found -> logout.
@@ -149,7 +149,7 @@ A new local admin can be provisioned securely; all post operations work by REST;
 
 ### M2 gate
 
-Reviewers can see an attractive public site and complete the protected editor workflow; no MCP integration is necessary to exercise the app.
+The local M2 gate covers the full reader and protected editor workflow in English and Korean, plus keyboard, responsive, accessibility, and session-security checks. Hosted PR CI and M4 HTTPS and ingress verification remain pending.
 
 ## 6. M3 - Local MCP integration
 

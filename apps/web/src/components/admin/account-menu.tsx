@@ -6,13 +6,15 @@ import { useEffect, useRef, useState } from "react";
 import { readAdministratorEmail, signOut } from "@/lib/admin-client";
 import type { AdminFailure } from "@/lib/admin-response";
 import { AdminLink } from "./admin-link";
+import { allowDraftNavigation, hasUnsavedDraft } from "./draft-navigation";
 import { AdminError } from "./admin-ui";
 
 export function AccountMenu() {
   const t = useTranslations("admin");
   const pathname = usePathname();
   const busy = useRef(false);
-  const [email, setEmail] = useState<string>();
+  const [account, setAccount] = useState<string | "unavailable">();
+  const [retry, setRetry] = useState(0);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<AdminFailure>();
 
@@ -21,8 +23,10 @@ export function AccountMenu() {
 
     async function refresh() {
       const request = ++latest;
-      const administratorEmail = await readAdministratorEmail();
-      if (request === latest) setEmail(administratorEmail);
+      const result = await readAdministratorEmail();
+      if (request === latest) {
+        setAccount((previous) => (result.ok ? result.data : previous && "unavailable"));
+      }
     }
 
     void refresh();
@@ -31,16 +35,17 @@ export function AccountMenu() {
       latest++;
       window.removeEventListener("focus", refresh);
     };
-  }, [pathname]);
+  }, [pathname, retry]);
 
   async function logout() {
-    if (busy.current) return;
+    if (busy.current || (hasUnsavedDraft() && !window.confirm(t("confirm.leave")))) return;
     busy.current = true;
     setPending(true);
     setError(undefined);
     try {
       const result = await signOut();
       if (result.ok || result.code === "AUTH_REQUIRED") {
+        allowDraftNavigation();
         window.location.replace("/admin/login");
         return;
       }
@@ -51,7 +56,8 @@ export function AccountMenu() {
     }
   }
 
-  if (!email) return null;
+  if (!account) return null;
+  const unavailable = account === "unavailable";
 
   return (
     <details className="header-dropdown" name="reader-preferences">
@@ -77,18 +83,30 @@ export function AccountMenu() {
         role="group"
         aria-label={t("account")}
       >
-        <p className="border-b border-border px-2 py-2 text-sm font-medium">{email}</p>
+        <p className="border-b border-border px-2 py-2 text-sm font-medium">
+          {unavailable ? t("accountUnavailable") : account}
+        </p>
         <AdminLink href="/admin/posts" className="header-dropdown-option">
           {t("posts")}
         </AdminLink>
-        <button
-          type="button"
-          className="header-dropdown-option disabled:opacity-50"
-          disabled={pending}
-          onClick={() => void logout()}
-        >
-          {t(pending ? "pending" : "signOut")}
-        </button>
+        {unavailable ? (
+          <button
+            type="button"
+            className="header-dropdown-option"
+            onClick={() => setRetry((value) => value + 1)}
+          >
+            {t("retry")}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="header-dropdown-option disabled:opacity-50"
+            disabled={pending}
+            onClick={() => void logout()}
+          >
+            {t(pending ? "pending" : "signOut")}
+          </button>
+        )}
         {error && <AdminError error={error} />}
       </div>
     </details>

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
+import { removeFixtureDraft } from "./admin-fixture";
 
 const email = process.env.PH_E2E_ADMIN_EMAIL!;
 const password = process.env.PH_E2E_ADMIN_PASSWORD!;
@@ -101,85 +102,108 @@ test("signs in through the real API and manages a draft through its full lifecyc
   await page.reload();
   await expect(page.getByRole("heading", { name: "Manage posts" })).toBeVisible();
 
-  const slug = `ui-${randomUUID()}`;
-  await page.getByRole("link", { name: "New post" }).click();
-  await page.getByLabel("Title").fill("Administrator workflow fixture");
-  await page.getByLabel("Slug").fill("Invalid Slug");
-  await page.getByLabel("Summary (optional)").fill("To be cleared");
-  await page.getByLabel("Markdown body").fill("# First version\n\nMarkdown content");
-  await page.getByRole("button", { name: "Create draft" }).click();
-  await expect(page.getByLabel("Slug")).toHaveAttribute("aria-invalid", "true");
-  await page.getByLabel("Slug").fill("a-short-walk");
-  await page.getByRole("button", { name: "Create draft" }).click();
-  await expect(
-    page.getByRole("alert").filter({ hasText: "That post URL is already in use." }),
-  ).toBeVisible();
-  await expect(page.getByLabel("Markdown body")).toHaveValue("# First version\n\nMarkdown content");
-  await page.getByLabel("Slug").fill(slug);
-  await page.getByRole("button", { name: "Create draft" }).click();
-  await expect(page.getByText("Draft created.")).toBeVisible();
-  const detail = new URL(page.url()).pathname;
-  expect(detail).toMatch(/^\/admin\/posts\/[a-f0-9-]{36}$/);
-  expect((await context.request.get(`/posts/${slug}`)).status()).toBe(404);
-  await expect(page.getByLabel("Slug")).toHaveAttribute("readonly", "");
-  await page.getByLabel("Summary (optional)").fill("");
-  await page.getByLabel("Markdown body").fill("# Edited version\n\nPreserve this line");
-  await expect(page.getByText("You have unsaved changes.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeDisabled();
-  await page
-    .getByLabel("Markdown body")
-    .fill(
-      "# Unsaved preview\n\n**Preview text**\n\n<script>window.draftPreviewExecuted = true</script>\n\n[Unsafe](javascript:alert%281%29)",
+  let id: string | undefined;
+  const origin = new URL(page.url()).origin;
+  try {
+    const slug = `ui-${randomUUID()}`;
+    await page.getByRole("link", { name: "New post" }).click();
+    await page.getByLabel("Title").fill("Administrator workflow fixture");
+    await page.getByLabel("Slug").fill("Invalid Slug");
+    await page.getByLabel("Summary (optional)").fill("To be cleared");
+    await page.getByLabel("Markdown body").fill("# First version\n\nMarkdown content");
+    await page.getByRole("button", { name: "Create draft" }).click();
+    await expect(page.getByLabel("Slug")).toHaveAttribute("aria-invalid", "true");
+    await page.getByLabel("Slug").fill("a-short-walk");
+    await page.getByRole("button", { name: "Create draft" }).click();
+    await expect(
+      page.getByRole("alert").filter({ hasText: "That post URL is already in use." }),
+    ).toBeVisible();
+    await expect(page.getByLabel("Markdown body")).toHaveValue(
+      "# First version\n\nMarkdown content",
     );
-  await page.getByRole("button", { name: "Preview draft" }).click();
-  const preview = page.getByRole("region", { name: "Preview draft" });
-  await expect(preview.getByRole("heading", { name: "Unsaved preview" })).toBeVisible();
-  await expect(preview.locator("strong")).toHaveText("Preview text");
-  await expect(preview.locator("script, a")).toHaveCount(0);
-  expect((await context.request.get(`/posts/${slug}`)).status()).toBe(404);
-  await page.getByRole("button", { name: "Hide preview" }).click();
-  await expect(preview).toBeHidden();
-  await page.getByLabel("Markdown body").fill("# Edited version\n\nPreserve this line");
-  await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByText("Draft saved.")).toBeVisible();
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(page.getByText("Post published.")).toBeVisible();
-  await expect(page.getByText("Published", { exact: true })).toHaveCSS("color", "rgb(22, 101, 52)");
-  await expect(page.getByRole("button", { name: "Preview draft" })).toBeHidden();
-  await expect(page.getByLabel("Markdown body")).toHaveAttribute("readonly", "");
-  await expect(page.getByRole("link", { name: "View public article" })).toHaveAttribute(
-    "href",
-    `/posts/${slug}`,
-  );
-  const article = await context.request.get(`/posts/${slug}`);
-  expect(article.status()).toBe(200);
-  expect(await article.text()).toContain("Preserve this line");
+    await page.getByLabel("Slug").fill(slug);
+    const created = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/admin/posts" &&
+        response.request().method() === "POST",
+    );
+    await page.getByRole("button", { name: "Create draft" }).click();
+    expect((await created).status()).toBe(201);
+    await expect(page).toHaveURL(/\/admin\/posts\/[a-f0-9-]{36}/);
+    id = new URL(page.url()).pathname.split("/").at(-1);
+    await expect(page.getByText("Draft created.")).toBeVisible();
+    const detail = new URL(page.url()).pathname;
+    expect(detail).toMatch(/^\/admin\/posts\/[a-f0-9-]{36}$/);
+    expect((await context.request.get(`/posts/${slug}`)).status()).toBe(404);
+    await expect(page.getByLabel("Slug")).toHaveAttribute("readonly", "");
+    await page.getByLabel("Summary (optional)").fill("");
+    await page.getByLabel("Markdown body").fill("# Edited version\n\nPreserve this line");
+    await expect(page.getByText("You have unsaved changes.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeDisabled();
+    await page
+      .getByLabel("Markdown body")
+      .fill(
+        "# Unsaved preview\n\n**Preview text**\n\n<script>window.draftPreviewExecuted = true</script>\n\n[Unsafe](javascript:alert%281%29)",
+      );
+    await page.getByRole("button", { name: "Preview draft" }).click();
+    const preview = page.getByRole("region", { name: "Preview draft" });
+    await expect(preview.getByRole("heading", { name: "Unsaved preview" })).toBeVisible();
+    await expect(preview.locator("strong")).toHaveText("Preview text");
+    await expect(preview.locator("script, a")).toHaveCount(0);
+    expect((await context.request.get(`/posts/${slug}`)).status()).toBe(404);
+    await page.getByRole("button", { name: "Hide preview" }).click();
+    await expect(preview).toBeHidden();
+    await page.getByLabel("Markdown body").fill("# Edited version\n\nPreserve this line");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByText("Draft saved.")).toBeVisible();
+    await page.getByRole("button", { name: "Publish", exact: true }).click();
+    await expect(page.getByText("Post published.")).toBeVisible();
+    await expect(page.getByText("Published", { exact: true })).toHaveCSS(
+      "color",
+      "rgb(22, 101, 52)",
+    );
+    await expect(page.getByRole("button", { name: "Preview draft" })).toBeHidden();
+    await expect(page.getByLabel("Markdown body")).toHaveAttribute("readonly", "");
+    await expect(page.getByRole("link", { name: "View public article" })).toHaveAttribute(
+      "href",
+      `/posts/${slug}`,
+    );
+    await page.getByRole("link", { name: "View public article" }).click();
+    await expect(page).toHaveURL(`/posts/${slug}`);
+    await expect(page).toHaveTitle("Administrator workflow fixture | Publishing Hub");
+    await expect(page.getByText("Preserve this line")).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole("heading", { name: "Published post" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Unpublish", exact: true }).click();
-  const unpublish = page.getByRole("dialog", { name: "Unpublish this post?" });
-  await expect(unpublish.getByRole("button", { name: "Cancel" })).toBeFocused();
-  await unpublish.getByRole("button", { name: "Unpublish" }).click();
-  await expect(page.getByText("Post unpublished.")).toBeVisible();
-  await expect(page.getByLabel("Markdown body")).toBeEditable();
-  await expect(page.getByLabel("Summary (optional)")).toHaveValue("");
-  expect((await context.request.get(`/posts/${slug}`)).status()).toBe(404);
+    await page.getByRole("button", { name: "Unpublish", exact: true }).click();
+    const unpublish = page.getByRole("dialog", { name: "Unpublish this post?" });
+    await expect(unpublish.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await unpublish.getByRole("button", { name: "Unpublish" }).click();
+    await expect(page.getByText("Post unpublished.")).toBeVisible();
+    await expect(page.getByLabel("Markdown body")).toBeEditable();
+    await expect(page.getByLabel("Summary (optional)")).toHaveValue("");
+    expect((await context.request.get(`/posts/${slug}`)).status()).toBe(404);
 
-  await page.getByRole("button", { name: "Delete draft" }).click();
-  const remove = page.getByRole("dialog", { name: "Delete this draft?" });
-  await remove.press("Escape");
-  await expect(remove).toBeHidden();
-  await expect(page.getByRole("button", { name: "Delete draft" })).toBeFocused();
-  await page.getByRole("button", { name: "Delete draft" }).click();
-  await remove.getByRole("button", { name: "Delete draft" }).click();
-  await expect(page).toHaveURL("/admin/posts");
-  await expect(page.getByRole("link", { name: "Administrator workflow fixture" })).toBeHidden();
-  await account.click();
-  await accountPanel.getByRole("button", { name: "Sign out" }).click();
-  await expect(page).toHaveURL("/admin/login");
-  await page.goBack();
-  await expect(page).toHaveURL("/admin/login");
-  await page.goto(detail);
-  await expect(page).toHaveURL("/admin/login");
+    await page.getByRole("button", { name: "Delete draft" }).click();
+    const remove = page.getByRole("dialog", { name: "Delete this draft?" });
+    await remove.press("Escape");
+    await expect(remove).toBeHidden();
+    await expect(page.getByRole("button", { name: "Delete draft" })).toBeFocused();
+    await page.getByRole("button", { name: "Delete draft" }).click();
+    await remove.getByRole("button", { name: "Delete draft" }).click();
+    await expect(page).toHaveURL("/admin/posts");
+    await expect(page.getByRole("link", { name: "Administrator workflow fixture" })).toBeHidden();
+    id = undefined;
+    await account.click();
+    await accountPanel.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL("/admin/login");
+    await page.goBack();
+    await expect(page).toHaveURL("/admin/login");
+    await page.goto(detail);
+    await expect(page).toHaveURL("/admin/login");
+  } finally {
+    if (id) await removeFixtureDraft(page.request, origin, id);
+  }
 });
 
 test("preserves stale edits, handles session expiry and supports Korean and dark mode", async ({
@@ -209,6 +233,11 @@ test("preserves stale edits, handles session expiry and supports Korean and dark
     const reload = page.getByRole("dialog", { name: "Reload this post?" });
     await reload.getByRole("button", { name: "Cancel" }).click();
     await expect(page.getByLabel("Title")).toHaveValue("Unsaved local edit");
+    await page.getByRole("button", { name: "Reload post" }).click();
+    await reload.getByRole("button", { name: "Reload post" }).click();
+    await expect(page.getByLabel("Markdown body")).toHaveValue("Concurrent edit");
+    await expect(page.getByLabel("Title")).toHaveValue(prior.title);
+    await page.getByLabel("Title").fill("Unsaved local edit");
   } finally {
     const current = await (await context.request.get(api)).json();
     expect(
@@ -222,7 +251,7 @@ test("preserves stale edits, handles session expiry and supports Korean and dark
   }
   await page
     .locator("summary")
-    .and(page.getByLabel("Language (EN)", { exact: true }))
+    .and(page.getByLabel("EN Language", { exact: true }))
     .click();
   await page.getByRole("button", { name: "한국어" }).click();
   await expect(page.getByRole("heading", { name: "초안 편집" })).toBeVisible();
@@ -238,6 +267,8 @@ test("preserves stale edits, handles session expiry and supports Korean and dark
   await expect(
     page.getByRole("alert").filter({ hasText: "계속하려면 로그인해 주세요." }),
   ).toBeVisible();
+  await expect(page.getByLabel("제목")).toHaveValue("Unsaved local edit");
+  page.once("dialog", (dialog) => void dialog.accept());
   await page.getByRole("link", { name: "로그인" }).click();
   await expect(page).toHaveURL("/admin/login");
   await expect(page.getByRole("heading", { name: "관리자 로그인" })).toBeVisible();

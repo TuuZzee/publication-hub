@@ -27,7 +27,7 @@ test.describe("Korean browser preference", () => {
     const url = page.url();
     await page
       .locator("summary")
-      .and(page.getByLabel("언어 (KO)", { exact: true }))
+      .and(page.getByLabel("KO 언어", { exact: true }))
       .click();
     await page.getByRole("button", { name: "English" }).click();
     await expect(page.getByRole("heading", { name: english })).toBeVisible();
@@ -67,7 +67,7 @@ test("uses navigator.language when the language list and storage are unavailable
   await expect(page.getByRole("heading", { name: korean })).toBeVisible();
   await page
     .locator("summary")
-    .and(page.getByLabel("언어 (KO)", { exact: true }))
+    .and(page.getByLabel("KO 언어", { exact: true }))
     .click();
   await page.getByRole("button", { name: "English" }).click();
   await expect(page.getByRole("heading", { name: english })).toBeVisible();

@@ -6,6 +6,7 @@ const apiOrigin = "http://127.0.0.1:4100";
 const fixtureDisabledOrigin = "http://127.0.0.1:3101";
 const unavailableOrigin = "http://127.0.0.1:3102";
 const emptyApiOrigin = "http://127.0.0.1:4101";
+const rateLimitApiOrigin = "http://127.0.0.1:4102";
 process.env.PH_E2E_ADMIN_EMAIL = "browser-admin@example.test";
 process.env.PH_E2E_ADMIN_PASSWORD ??= randomBytes(32).toString("base64url");
 
@@ -13,6 +14,7 @@ const webEnv = { API_INTERNAL_ORIGIN: apiOrigin, PUBLIC_BASE_URL: webOrigin };
 
 export default defineConfig({
   testDir: "./e2e",
+  workers: 1,
   timeout: 30_000,
   forbidOnly: Boolean(process.env.CI),
   reporter: process.env.CI ? "dot" : "list",
@@ -86,6 +88,31 @@ export default defineConfig({
       reuseExistingServer: false,
       gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
     },
+    {
+      name: "NestJS (login rate limit)",
+      command: "pnpm --filter @publication-hub/api start:fixture",
+      env: {
+        NODE_ENV: "test",
+        HOST: "127.0.0.1",
+        PORT: "4102",
+        PUBLIC_BASE_URL: webOrigin,
+        SESSION_SECRET: randomBytes(32).toString("base64url"),
+        TRUSTED_PROXY_IP: "",
+        PH_E2E_READER_FIXTURE: "",
+        PH_E2E_ADMIN_EMAIL: process.env.PH_E2E_ADMIN_EMAIL,
+        PH_E2E_ADMIN_PASSWORD: process.env.PH_E2E_ADMIN_PASSWORD,
+      },
+      url: `${rateLimitApiOrigin}/api/health/live`,
+      timeout: 60_000,
+      reuseExistingServer: false,
+      gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
+    },
   ],
-  metadata: { apiOrigin, emptyApiOrigin, fixtureDisabledOrigin, unavailableOrigin },
+  metadata: {
+    apiOrigin,
+    emptyApiOrigin,
+    fixtureDisabledOrigin,
+    unavailableOrigin,
+    rateLimitApiOrigin,
+  },
 });

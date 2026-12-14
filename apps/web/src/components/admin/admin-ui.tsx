@@ -15,7 +15,7 @@ export const adminLink = "font-semibold text-primary underline underline-offset-
 export const fieldControl =
   "w-full rounded-md border border-input bg-background px-3 py-2 text-foreground read-only:bg-muted aria-invalid:border-primary";
 
-export function AdminText({ name }: { name: "newPost" | "invalidPage" | "loading" }) {
+export function AdminText({ name }: { name: "newPost" | "invalidPage" }) {
   return useTranslations("admin")(name);
 }
 

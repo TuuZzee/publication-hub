@@ -1,6 +1,7 @@
 const en = {
   posts: "Manage posts",
   account: "Account",
+  accountUnavailable: "Session status is temporarily unavailable.",
   preview: "Preview draft",
   hidePreview: "Hide preview",
   untitledPreview: "Untitled draft",
@@ -22,7 +23,6 @@ const en = {
   retry: "Try again",
   refresh: "Refresh page",
   pending: "Working…",
-  loading: "Loading posts…",
   empty: "No posts yet.",
   beyond: "There are no posts on this page.",
   invalidPage: "Check the page number and page size.",
@@ -62,6 +62,7 @@ const en = {
     OUT_OF_RANGE: "Enter a value within the allowed range.",
   },
   confirm: {
+    leave: "Sign out and discard your unsaved edits?",
     unpublish: "Unpublish this post?",
     unpublishBody: "Readers will no longer be able to open the public article on a fresh request.",
     delete: "Delete this draft?",
@@ -74,6 +75,7 @@ const en = {
 const ko: typeof en = {
   posts: "게시물 관리",
   account: "계정",
+  accountUnavailable: "일시적으로 세션 상태를 확인할 수 없습니다.",
   preview: "초안 미리보기",
   hidePreview: "미리보기 닫기",
   untitledPreview: "제목 없는 초안",
@@ -95,7 +97,6 @@ const ko: typeof en = {
   retry: "다시 시도",
   refresh: "페이지 새로고침",
   pending: "처리 중…",
-  loading: "게시물을 불러오는 중…",
   empty: "아직 게시물이 없습니다.",
   beyond: "이 페이지에는 게시물이 없습니다.",
   invalidPage: "페이지 번호와 페이지당 게시물 수를 확인해 주세요.",
@@ -136,6 +137,7 @@ const ko: typeof en = {
     OUT_OF_RANGE: "허용 범위 안의 값을 입력해 주세요.",
   },
   confirm: {
+    leave: "저장하지 않은 변경사항을 버리고 로그아웃할까요?",
     unpublish: "이 게시물의 공개를 취소할까요?",
     unpublishBody: "새로 접속하는 독자는 공개 게시물을 열 수 없습니다.",
     delete: "이 초안을 삭제할까요?",

@@ -60,7 +60,11 @@ function readBrowserSession() {
 
 export async function readAdministratorEmail() {
   const result = await readBrowserSession();
-  if (result.ok && result.data.authenticated) return result.data.administrator.email;
+  if (!result.ok) return result;
+  return {
+    ok: true,
+    data: result.data.authenticated ? result.data.administrator.email : undefined,
+  } as const;
 }
 
 async function withSession<T>(run: (csrf: string) => Promise<AdminResult<T>>) {
