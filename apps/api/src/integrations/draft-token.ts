@@ -12,6 +12,10 @@ export function hashDraftToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
 
+export function isDraftToken(token: string) {
+  return token.length === 47 && tokenPattern.test(token);
+}
+
 export function parseDraftBearer(headers: { authorization?: string[] }) {
   const values = headers.authorization;
   if (values?.length !== 1) return undefined;
@@ -19,5 +23,5 @@ export function parseDraftBearer(headers: { authorization?: string[] }) {
   if (value?.slice(0, 7).toLowerCase() !== "bearer ") return undefined;
 
   const token = value.slice(7);
-  return token.length === 47 && tokenPattern.test(token) ? token : undefined;
+  return isDraftToken(token) ? token : undefined;
 }

@@ -237,7 +237,7 @@ PH_MCP_API_KEY="$(pnpm --silent api-key:issue --expires-in-days 30)" && export P
 
 ### Codex
 
-For local Compose and VS Code, use [the reusable setup command](../README.md#try-mcp-in-codex) to load the credential from a private file.
+For local Compose and VS Code, use [the reusable setup command](../README.md#try-mcp-in-codex) to load the credential from a private file. Reuse checks the file format and permissions. The API checks expiry and revocation when you call `create_draft`.
 
 For CLI sessions that forward a key from the parent environment, add this to your private Codex configuration and replace the example path. Launch Codex in an environment that has `PH_MCP_API_KEY` to enable drafts. Restart the MCP client after rotating the environment value. Use the absolute Node executable if the Codex host cannot resolve `node` on its PATH.
 

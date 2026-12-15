@@ -1,8 +1,9 @@
-import { access, link, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { access, link, mkdir, mkdtemp, open, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseArgs, parseEnv } from "node:util";
+import { parseArgs } from "node:util";
 import { Logger } from "@nestjs/common";
 import { ConfigurationError } from "../config.ts";
 import { connectDatabase, DatabaseConnectionError } from "../database/connection.ts";
@@ -12,12 +13,16 @@ import {
   readLocalDevelopmentDatabase,
 } from "../database/local-development.ts";
 import { ApiCredentialsRepository } from "../integrations/api-credentials.repository.ts";
+import { isDraftToken } from "../integrations/draft-token.ts";
 
 const entrypoint = fileURLToPath(new URL("../../../mcp/dist/main.js", import.meta.url));
 
-function credentialPath() {
+const assignment = "PH_MCP_API_KEY=";
+
+function credentialPath(args: string[]) {
   try {
     const { values, tokens } = parseArgs({
+      args,
       options: { "credential-file": { type: "string" } },
       tokens: true,
     });
@@ -31,24 +36,43 @@ function credentialPath() {
 }
 
 async function hasPrivateCredential(path: string) {
-  const file = await lstat(path).catch((error: unknown) => {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") return undefined;
+  // Check permissions and read from the same descriptor without following a final symlink.
+  const file = await open(
+    path,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+  ).catch((error: unknown) => {
+    if (error instanceof Error && "code" in error) {
+      if (error.code === "ENOENT") return undefined;
+      if (error.code === "ELOOP") {
+        throw new ConfigurationError(
+          "Credential files must be regular files. Choose a file instead of a symlink.",
+        );
+      }
+    }
     throw error;
   });
   if (!file) return false;
-  if (!file.isFile() || (file.mode & 0o077) !== 0) {
-    throw new ConfigurationError("Use a private regular credential file with mode 0600.");
+  try {
+    const attributes = await file.stat();
+    if (!attributes.isFile() || (attributes.mode & 0o077) !== 0) {
+      throw new ConfigurationError("Use a private regular credential file with mode 0600.");
+    }
+    // A canonical assignment is shorter than this buffer, even with a final newline.
+    const { buffer, bytesRead } = await file.read(Buffer.alloc(128));
+    const line = buffer.toString("utf8", 0, bytesRead).replace(/\n$/, "");
+    if (!line.startsWith(assignment) || !isDraftToken(line.slice(assignment.length))) {
+      throw new ConfigurationError(
+        "The credential file must contain one canonical PH_MCP_API_KEY assignment. Choose a new file with --credential-file <new-absolute-path>.",
+      );
+    }
+    return true;
+  } finally {
+    await file.close();
   }
-  if (!parseEnv(await readFile(path, "utf8")).PH_MCP_API_KEY?.trim()) {
-    throw new ConfigurationError(
-      "The existing credential file has no PH_MCP_API_KEY. Choose a new file.",
-    );
-  }
-  return true;
 }
 
-async function issueToFile(path: string) {
-  const url = readLocalDevelopmentDatabase("Local MCP setup");
+async function issueToFile(path: string, env: NodeJS.ProcessEnv) {
+  const url = readLocalDevelopmentDatabase("Local MCP setup", env);
   const directory = dirname(path);
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const staging = await mkdtemp(join(directory, ".publishing-hub-"));
@@ -61,7 +85,7 @@ async function issueToFile(path: string) {
       const { id, token, expiresAt } = await credentials.issue(30);
       try {
         const file = join(staging, "credential.env");
-        await writeFile(file, `PH_MCP_API_KEY=${token}\n`, { flag: "wx", mode: 0o600 });
+        await writeFile(file, `${assignment}${token}\n`, { flag: "wx", mode: 0o600 });
         // Place the complete file at its final path only if another setup has not won the race.
         await link(file, path);
       } catch {
@@ -83,41 +107,54 @@ async function issueToFile(path: string) {
   }
 }
 
-try {
-  Logger.overrideLogger(false);
-  const path = credentialPath();
-  const origin = URL.parse(process.env.PUBLIC_BASE_URL ?? "http://127.0.0.1:3000");
-  if (
-    !origin ||
-    origin.protocol !== "http:" ||
-    !["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname) ||
-    origin.port === "0" ||
-    origin.href !== origin.origin + "/"
-  ) {
-    throw new ConfigurationError("PUBLIC_BASE_URL must be a local HTTP loopback origin.");
-  }
-  await access(entrypoint).catch(() => {
-    throw new ConfigurationError(
-      "Build the workspace with pnpm build before setting up local MCP.",
-    );
-  });
-  if (await hasPrivateCredential(path)) {
-    console.error("Reusing the existing credential file.");
-  } else {
-    await issueToFile(path);
-  }
+export async function setupLocalMcp(
+  args: string[],
+  env: NodeJS.ProcessEnv,
+  mcpEntrypoint = entrypoint,
+): Promise<number> {
+  try {
+    Logger.overrideLogger(false);
+    const path = credentialPath(args);
+    const origin = URL.parse(env.PUBLIC_BASE_URL ?? "http://127.0.0.1:3000");
+    if (
+      !origin ||
+      origin.protocol !== "http:" ||
+      !["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname) ||
+      origin.port === "0" ||
+      origin.href !== origin.origin + "/"
+    ) {
+      throw new ConfigurationError("PUBLIC_BASE_URL must be a local HTTP loopback origin.");
+    }
+    await access(mcpEntrypoint).catch(() => {
+      throw new ConfigurationError(
+        "Build the workspace with pnpm build before setting up local MCP.",
+      );
+    });
+    if (await hasPrivateCredential(path)) {
+      console.error(
+        "Reusing the existing credential file. Expiry and revocation are checked when the key is used. If create_draft returns INVALID_API_KEY, rerun setup with --credential-file <new-absolute-path> and restart Codex with the new configuration.",
+      );
+    } else {
+      await issueToFile(path, env);
+    }
 
-  console.log(`[mcp_servers.publishing-hub]
+    console.log(`[mcp_servers.publishing-hub]
 command = "node"
-args = ${JSON.stringify([`--env-file=${path}`, entrypoint])}
+args = ${JSON.stringify([`--env-file=${path}`, mcpEntrypoint])}
 
 [mcp_servers.publishing-hub.env]
 PH_MCP_API_BASE_URL = ${JSON.stringify(origin.origin)}`);
-} catch (error) {
-  console.error(
-    error instanceof ConfigurationError || error instanceof DatabaseConnectionError
-      ? error.message
-      : "Local MCP setup failed. Check the credential file permissions and local database migrations.",
-  );
-  process.exitCode = 1;
+    return 0;
+  } catch (error) {
+    console.error(
+      error instanceof ConfigurationError || error instanceof DatabaseConnectionError
+        ? error.message
+        : "Local MCP setup failed. Check the credential file permissions and local database migrations.",
+    );
+    return 1;
+  }
+}
+
+if (import.meta.main) {
+  process.exitCode = await setupLocalMcp(process.argv.slice(2), process.env);
 }

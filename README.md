@@ -1,6 +1,6 @@
 # Publishing Hub
 
-Publishing Hub is a Markdown publishing service for one administrator and public readers. The M1 backend covers published REST reads, PostgreSQL-backed administrator sessions, the protected post lifecycle API, and operational diagnostics. The public reader and protected administrator workflow are available in M2.
+Publishing Hub is a Markdown publishing service with a public reader, a protected interface for one administrator, and a local MCP server for reading posts and creating drafts.
 
 ## Stack
 
@@ -8,10 +8,10 @@ Next.js and React, NestJS on Express, PostgreSQL and Drizzle, Zod contracts, pnp
 
 ## Quick start
 
-Use Node.js **26.14.0**, pnpm **12.26.0**, and Docker Compose. Copy the example environment file and set `SESSION_SECRET` in the ignored `.env` using the generated value.
+Requires Node.js **26.14.0**, pnpm **12.26.0**, and Docker Compose. If needed, copy `.env.example` to `.env`, then set `SESSION_SECRET` to the output of the Node command before starting the apps.
 
 ```sh
-cp .env.example .env
+test -e .env || cp .env.example .env
 node -p "require('node:crypto').randomBytes(32).toString('base64url')"
 pnpm install --frozen-lockfile
 docker compose up -d --wait db
@@ -19,7 +19,7 @@ pnpm db:migrate
 pnpm build
 ```
 
-Start the API and web app in separate terminals. Open the `Local` URL printed by the web dev server. It uses `PUBLIC_BASE_URL` from the root `.env` and defaults to `http://127.0.0.1:3000`.
+Run these in separate terminals. Open the web server’s `Local` URL, which follows `PUBLIC_BASE_URL` and defaults to `http://127.0.0.1:3000`.
 
 ```sh
 pnpm --filter @publication-hub/api start
@@ -28,7 +28,7 @@ pnpm --filter @publication-hub/web dev
 
 ### Sample data and administrator
 
-Run the seed explicitly to add one fictional published post and one draft. Provision your own administrator separately. This example uses Bash to read the password without echo and pipe it to the CLI.
+Optionally seed one sample published post and one draft. Use Bash to provision an administrator with a 15–128 character password.
 
 ```bash
 pnpm db:seed
@@ -38,33 +38,29 @@ printf '%s\n' "$admin_password" | pnpm admin:bootstrap --email admin@example.tes
 unset admin_password
 ```
 
-The CLI requires a 15–128 character password and preserves existing accounts by default. Run `pnpm admin:reset-local` to replace the local administrator interactively. The command builds the CLI, asks you to confirm the replacement, and prompts for the new password twice without echoing it. The replacement invalidates existing administrator sessions. Sign in at [127.0.0.1:3000/admin/login](http://127.0.0.1:3000/admin/login) to manage posts.
+Sign in at `/admin/login` on the web origin. To replace an existing local administrator and invalidate their sessions, run `pnpm admin:reset-local`.
 
 ## Try MCP in Codex
 
-Complete the quick start, then run this from the repository root.
+After the quick start, run from the repo root.
 
 ```sh
 pnpm mcp:setup-local
 ```
 
-On first run, the command issues a 30-day draft credential for the local Compose database and saves it in `~/.codex/publishing-hub.env` with mode `0600`. Save the credential ID displayed in the terminal for revocation. Later runs reuse that file. The command prints a TOML block with the local web origin and absolute paths.
+Setup issues a 30-day draft key for the local Compose database and saves it to `~/.codex/publishing-hub.env` with mode `0600`. Save the printed credential ID for revocation. Later runs reuse a private file containing one unquoted `PH_MCP_API_KEY=phd_…` line. The API checks expiry and revocation on each draft request.
 
-Add the printed block to `~/.codex/config.toml` or replace the existing `[mcp_servers.publishing-hub]` block and its `.env` subtable. Restart the Codex extension in VS Code or start a new Codex CLI session. The MCP process loads the key from the private file, so VS Code can be launched normally.
+Paste the printed TOML into `~/.codex/config.toml`, replacing any existing Publishing Hub block and its `.env` subtable. Restart the Codex extension or open a new CLI session.
 
-Ask Codex to use the configured Publishing Hub tools directly.
+Call `list_posts` to check public reads. Then call `create_draft` with a title, Markdown body, and a fresh slug such as `mcp-local-check`. The draft should appear at `/admin/posts`, and its public URL should return 404.
 
-- Run `list_posts` to verify public reads.
-- Call `create_draft` with title `MCP local check`, slug `mcp-local-check`, and body `# Hello from MCP`. Use a fresh slug on a repeat test.
-- Confirm the draft appears at `/admin/posts`. Its public post URL should return 404.
-
-If you want to rotate an expired or revoked key, run the setup command with a new private file.
+If `create_draft` returns `INVALID_API_KEY` after a restart, issue a replacement at an unused path.
 
 ```sh
 pnpm mcp:setup-local --credential-file "$HOME/.codex/publishing-hub-next.env"
 ```
 
-Replace the config block with the new output, restart Codex, and verify a draft call. Revoke the old credential with `pnpm api-key:revoke --id "<credential-uuid>"`. Keep the credential files outside the repository. [Development guide](docs/development.md#local-publishing-hub-mcp-server)
+Update the config, restart Codex, and verify a draft call before revoking the old key with `pnpm api-key:revoke --id "<credential-uuid>"`. Store key files outside the repo. [Development guide](docs/development.md#local-publishing-hub-mcp-server)
 
 ## Common checks
 
@@ -76,7 +72,7 @@ Replace the config block with the new output, restart Codex, and verify a draft 
 | `pnpm test:e2e`         | Browser tests through the Next.js rewrite       |
 | `pnpm audit:deps`       | Dependency advisory review                      |
 
-Run the integration and browser checks against the dedicated test database. Build with the test API origin so the rewrite matches Playwright.
+Use the dedicated test database and build with Playwright’s API origin.
 
 ```sh
 API_INTERNAL_ORIGIN=http://127.0.0.1:4100 pnpm check
@@ -87,7 +83,7 @@ pnpm exec playwright install chromium
 pnpm test:e2e
 ```
 
-Set `ENABLE_API_DOCS=true` locally to browse Swagger UI at `/api/docs` and OpenAPI JSON at `/api/openapi.json`. Export the same spec after a build with `node apps/api/dist/openapi/main.js`.
+Set `ENABLE_API_DOCS=true` for Swagger UI at `/api/docs` and JSON at `/api/openapi.json`. After building, export the spec with `node apps/api/dist/openapi/main.js`.
 
 ## Documentation
 
