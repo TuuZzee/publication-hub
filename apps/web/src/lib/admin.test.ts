@@ -55,6 +55,10 @@ it("validates login input and response without returning the CSRF token", async 
     "/api/auth/login",
     expect.objectContaining({
       method: "POST",
+      headers: new Headers({
+        "Content-Type": "application/json",
+        "x-publication-hub-client": "web-browser",
+      }),
       credentials: "same-origin",
       redirect: "error",
       cache: "no-store",
@@ -117,11 +121,12 @@ it("sends the last-seen revision with the fresh CSRF token and does not retry a 
     `/api/admin/posts/${id}`,
     expect.objectContaining({
       method: "PATCH",
-      headers: {
+      headers: new Headers({
         "X-CSRF-Token": csrfToken,
         "X-Expected-Updated-At": stamp,
         "Content-Type": "application/json",
-      },
+        "x-publication-hub-client": "web-browser",
+      }),
       body: '{"summary":null}',
     }),
   );

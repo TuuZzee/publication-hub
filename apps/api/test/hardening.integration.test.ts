@@ -287,6 +287,34 @@ it("emits safe correlated JSON for success, HTTP failures, database failures and
   });
 });
 
+it("logs allowlisted client types without recording request header values", async () => {
+  await captureJsonLogs(async (records) => {
+    await withApi(
+      { NODE_ENV: "production", PUBLIC_BASE_URL: "https://example.test", LOG_LEVEL: "info" },
+      async (origin) => {
+        for (const [route, header, client] of [
+          ["/api/auth/session", "web-browser", "web-browser"],
+          ["/api/auth/session", "web-server", "web-server"],
+          ["/api/posts", "mcp", "mcp"],
+          ["/api/posts", undefined, "unknown"],
+          ["/api/posts", marker, "unknown"],
+          ["/api/posts", "web-server, mcp", "unknown"],
+        ]) {
+          const response = await fetch(origin + route, {
+            headers: header ? { "x-publication-hub-client": header } : undefined,
+          });
+          expect(response.status).toBe(200);
+          await response.json();
+          const requestId = response.headers.get("x-request-id");
+          expect(records().map(({ message }) => message)).toContainEqual(
+            expect.objectContaining({ event: "http.request", requestId, route, client }),
+          );
+        }
+      },
+    );
+  });
+});
+
 it("logs request completion at info and withholds debug records and production docs", async () => {
   await captureJsonLogs(async (records) => {
     await withApi(

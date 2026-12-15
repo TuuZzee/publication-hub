@@ -2,7 +2,7 @@
 
 **Version:** 0.2  
 **Updated:** 2026-12-07  
-**Status:** M0 through M2 are complete. M2 passed [PR-10 workspace checks](https://github.com/TuuZzee/publication-hub/actions/runs/49230045960). Scoped API credentials and the draft-only endpoint are the current M3 review slice in PR-11.
+**Status:** M0 through M2 are complete. M2 passed [PR-10 workspace checks](https://github.com/TuuZzee/publication-hub/actions/runs/49230045960). M3 PR-11 completed scoped API credentials and the draft-only endpoint. The local stdio MCP server is the current review slice in PR-12.
 **Repository:** `publication-hub`  
 **References:** `docs/PRD.md`, `docs/technical-design.md`, `docs/adr/`
 
@@ -153,7 +153,7 @@ The local M2 gate covers the full reader and protected editor workflow in Englis
 
 ## 6. M3 - Local MCP integration
 
-### PR-11: Scoped API credential and draft-only endpoint
+### PR-11: Scoped API credential and draft-only endpoint (complete)
 
 **Deliver:**
 - `api_credentials` schema/migration, secure one-time provisioning and revocation CLI.
@@ -163,7 +163,7 @@ The local M2 gate covers the full reader and protected editor workflow in Englis
 
 **Exit:** Key can create drafts only; no administrator permissions are inherited.
 
-### PR-12: MCP server, protocol tests and setup guide
+### PR-12: MCP server, protocol tests and setup guide (current)
 
 **Deliver:**
 - Stdio MCP server tools `list_posts`, `get_post`, `create_draft` with typed inputs.
@@ -173,13 +173,19 @@ The local M2 gate covers the full reader and protected editor workflow in Englis
 
 **Exit:** An MCP-created draft shows in admin list and remains hidden publicly until the admin publishes it.
 
+### PR-13: Administrator MCP integrations page (planned)
+
+- Add `/admin/integrations/mcp` with credential listing and metadata, human-readable names, one-time key creation and display, and revocation.
+- Add administrator-protected REST endpoints and an additive credential metadata migration.
+- Reuse the local client setup guide for client-specific instructions. Verify English/Korean localization, keyboard accessibility, and credential management in Chromium.
+
 ### M3 gate
 
-All three tools work locally, tool and API errors preserve meaningful codes, and scoped credentials cannot perform privileged browser actions.
+All three tools work locally, tool and API errors preserve meaningful codes, and scoped credentials cannot perform privileged browser actions. Administrators can issue, list, and revoke credentials through the localized and accessible integrations page and follow its instructions to connect a local client.
 
 ## 7. M4 - Railway deployment and showcase
 
-### PR-13: Hosted services and deployment workflow
+### PR-14: Hosted services and deployment workflow (planned)
 
 **Deliver:**
 - Deploy Next.js publicly and NestJS/PostgreSQL privately on Railway, using reviewed service port/environment configuration.
@@ -189,7 +195,7 @@ All three tools work locally, tool and API errors preserve meaningful codes, and
 
 **Exit:** Hosted session roundtrip, admin workflow, public visibility and MCP REST access all pass smoke tests.
 
-### PR-14: Release verification and documentation
+### PR-15: Release verification and documentation (planned)
 
 **Deliver:**
 - Clean-clone README, architecture diagram, API/OpenAPI link, admin bootstrap and MCP setup, database migration and release runbook.
@@ -212,7 +218,7 @@ Production demo works; release/dependency checks pass; sensitive assets are not 
 | A4 Auth and scoped access | M1 PR-06; M3 PR-11/12 |
 | A5 Client-only bilingual UI | M0 PR-03; M2 PR-08/09/10 |
 | A6 Shared safe localized errors | M0 contract seed; M1 PR-04; M2 PR-09; M3 PR-12 |
-| A7 CI/local/hosted reproducibility | M0 PR-01/02; M4 PR-13/14 |
+| A7 CI/local/hosted reproducibility | M0 PR-01/02; M4 PR-14/15 |
 | A8 MCP draft | M3 PR-11/12; M4 demo |
 
 ## 9. Final release smoke checklist

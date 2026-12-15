@@ -41,7 +41,7 @@ it("fetches validated anonymous summaries with no storage or redirects", async (
       cache: "no-store",
       redirect: "error",
       credentials: "omit",
-      headers: { accept: "application/json" },
+      headers: { accept: "application/json", "x-publication-hub-client": "web-server" },
     }),
   );
 });

@@ -5,6 +5,7 @@ import {
   PostListSchema,
   PostSchema,
   PostSlugSchema,
+  REQUEST_CLIENT_HEADER,
   type ApiErrorCode,
   type Pagination,
 } from "@publication-hub/contracts";
@@ -28,7 +29,7 @@ async function read(
       cache: "no-store",
       redirect: "error",
       credentials: "omit",
-      headers: { accept: "application/json" },
+      headers: { accept: "application/json", [REQUEST_CLIENT_HEADER]: "web-server" },
       signal: AbortSignal.timeout(5_000),
     });
   } catch {

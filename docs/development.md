@@ -1,6 +1,6 @@
 # Development guide
 
-Publishing Hub is a TypeScript publishing service for a single administrator and anonymous readers. The repository slug is `publication-hub`. M0 established the workspace, PostgreSQL sessions, same-origin routing, browser localization, and the test infrastructure. M1 PR-04 established the domain schema, shared contracts, standard errors, and OpenAPI. PR-06 completed the authenticated administrator API. M1 concluded with structured diagnostics, private database readiness, and opt-in local API docs. M2 PR-08 completed the public reader. PR-09 completed the protected administrator workflow. PR-10 verified the public and administrator interfaces. M3 PR-11 adds scoped machine credentials and the draft-only REST endpoint.
+Publishing Hub is a TypeScript publishing service for a single administrator and anonymous readers. The repository slug is `publication-hub`. M0 established the workspace, PostgreSQL sessions, same-origin routing, browser localization, and the test infrastructure. M1 PR-04 established the domain schema, shared contracts, standard errors, and OpenAPI. PR-06 completed the authenticated administrator API. M1 concluded with structured diagnostics, private database readiness, and opt-in local API docs. M2 PR-08 completed the public reader. PR-09 completed the protected administrator workflow. PR-10 verified the public and administrator interfaces. M3 PR-11 added scoped machine credentials and the draft-only REST endpoint. PR-12 adds the local stdio MCP server.
 
 ## Getting started
 
@@ -106,6 +106,7 @@ Set `LOG_LEVEL` to `error`, `warn`, `info`, or `debug`. Development defaults to 
   "message": {
     "event": "http.request",
     "requestId": "b0e1ac31-9c84-4cef-9227-c3544177742e",
+    "client": "mcp",
     "method": "GET",
     "route": "/api/posts",
     "status": 200,
@@ -116,7 +117,7 @@ Set `LOG_LEVEL` to `error`, `warn`, `info`, or `debug`. Development defaults to 
 }
 ```
 
-Request records use registered route templates or an unmatched marker. A disconnect before headers uses a null status. Database debug records contain fixed operation names, timing, outcome, a request ID when available, and a broad failure category. Logs omit request values, headers, raw URLs, SQL, parameters, and raw exception details.
+Request records use registered route templates or an unmatched marker. The `client` field distinguishes `web-browser` requests from the browser, `web-server` requests from Next.js, and `mcp` requests from the local MCP server. Missing or unrecognized labels appear as `unknown`. The label comes from the caller and is used only for diagnostics. `GET /api/auth/session` is called by the web app. MCP reads `/api/posts` and writes to `/api/integrations/drafts`. A disconnect before headers uses a null status. Database debug records contain fixed operation names, timing, outcome, a request ID when available, and a broad failure category. Logs omit request values, headers, raw URLs, SQL, parameters, and raw exception details.
 
 `GET /api/health/live` is public and independent of PostgreSQL. Probe `GET /internal/health/ready` from the API's own loopback interface, for example with `curl -i http://127.0.0.1:4000/internal/health/ready`. It returns 200 on success or a sanitized 503 if PostgreSQL is unavailable. The API uses a read-only probe with a 1-second query timeout and the pool's 5-second connection/acquisition timeout. Forwarded requests and non-loopback peers receive 404. Next.js only rewrites `/api/*`. [Readiness ADR](adr/ADR-009-private-readiness.md)
 
@@ -220,4 +221,59 @@ A successful request returns HTTP 201 with a draft and `publishedAt: null`. The 
 
 Run `pnpm api-key:revoke --id "<credential-uuid>"` with the ID from issuance. Revoking an already-revoked ID succeeds without changing its original revocation time. An unknown ID exits with an error. To rotate, issue a replacement, update the consumer, then revoke the prior ID. Expired credentials must be replaced. Machine credentials remain independent when the local administrator is replaced.
 
-PR-12 will use the token from private local MCP configuration. M4 will verify production HTTPS and ingress handling. NestJS rejects duplicate Authorization fields it receives and rejects comma-joined values. The current Next.js rewrite forwards only one of two duplicate Authorization fields in an HTTP/1.1 request. Production ingress must reject duplicates before forwarding requests to Next.js.
+M4 will verify production HTTPS and ingress handling. NestJS rejects duplicate Authorization fields it receives and rejects comma-joined values. The current Next.js rewrite forwards only one of two duplicate Authorization fields in an HTTP/1.1 request. Production ingress must reject duplicates before forwarding requests to Next.js.
+
+## Local Publishing Hub MCP server
+
+Install the Node and pnpm versions at the top of this guide and run `pnpm install --frozen-lockfile`. Follow [the database setup](#local-postgresql-and-migrations) to start PostgreSQL and apply `pnpm db:migrate`. Then [start NestJS and Next.js](#run-the-apps). Run `pnpm build` from the workspace to compile the MCP entrypoint and shared contracts. Use the absolute path to `apps/mcp/dist/main.js` when configuring a client. The server runs from any working directory.
+
+`PH_MCP_API_BASE_URL` defaults to `http://127.0.0.1:3000`. Use the public **web** origin through Next.js. For local development use HTTP on `localhost`, `127.0.0.1`, or `[::1]`. Other origins require HTTPS. Use the origin itself without user information, paths, query strings, or fragments.
+
+Public reads need no credential. For writes, issue and forward a draft key as described above. In a private shell for a local MCP host, you can capture the one-time token without putting it in the command arguments or printing it again.
+
+```sh
+PH_MCP_API_KEY="$(pnpm --silent api-key:issue --expires-in-days 30)" && export PH_MCP_API_KEY
+```
+
+### Codex
+
+For local Compose and VS Code, use [the reusable setup command](../README.md#try-mcp-in-codex) to load the credential from a private file.
+
+For CLI sessions that forward a key from the parent environment, add this to your private Codex configuration and replace the example path. Launch Codex in an environment that has `PH_MCP_API_KEY` to enable drafts. Restart the MCP client after rotating the environment value. Use the absolute Node executable if the Codex host cannot resolve `node` on its PATH.
+
+```toml
+[mcp_servers.publishing-hub]
+command = "node"
+args = ["/absolute/path/to/publication-hub/apps/mcp/dist/main.js"]
+env_vars = ["PH_MCP_API_KEY"]
+
+[mcp_servers.publishing-hub.env]
+PH_MCP_API_BASE_URL = "http://127.0.0.1:3000"
+```
+
+See [official Codex MCP configuration](https://developers.openai.com/codex/mcp) for host settings and tool discovery.
+
+For VS Code, configure a local stdio server with that same command and absolute argument in your user-level `mcp.json`. Use VS Code input variables to keep credentials out of workspace config. [VS Code MCP configuration](https://code.visualstudio.com/docs/agent-customization/mcp-servers)
+
+For Claude Desktop, use the Developer settings to edit your local MCP configuration. Set the server command to your Node executable and its argument to the compiled entrypoint. Follow the host's documentation to supply environment variables privately or start with anonymous reads. [Connecting local MCP servers](https://modelcontextprotocol.io/docs/develop/connect-local-servers)
+
+### Verify the tools
+
+| Tool           | Arguments                                                   | Expected result                                                                   |
+| -------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `list_posts`   | `{}` or integer `page` and `limit`                          | Published summaries and pagination. An empty list is valid.                       |
+| `get_post`     | `{"slug":"<published-slug>"}`                               | Published Markdown article. Missing and draft slugs both return `POST_NOT_FOUND`. |
+| `create_draft` | `{"title":"MCP check","slug":"mcp-check","body":"# Draft"}` | A draft with an ID, the same slug, and `publishedAt: null`.                       |
+
+Open the returned draft in the administrator post list to review it. Publication remains an administrator action. To verify revocation, revoke the credential ID with the CLI and make another draft call. It should return `INVALID_API_KEY` while published reads continue to work. Rotate by issuing a replacement, restarting the host with the new environment, and then revoking the prior ID. Keep credential material out of tracked configuration.
+
+### Troubleshooting the local connection
+
+- **Executable, entrypoint, or working directory missing.** Check the Node executable, rebuild, and use an absolute entrypoint. Remove a stale host working directory setting or point it at an existing directory.
+- **Unexpected stdout.** Launch the compiled entrypoint with Node directly. Package runners or wrapper banners can interfere with protocol traffic.
+- **Invalid origin or connectivity error.** Check the configured origin, start both apps, and verify `/api/health/live` on the web origin.
+- **`INVALID_API_KEY`.** Check that the host is forwarding the environment variable. Issue a fresh credential if the existing one expired or was revoked.
+- **`VALIDATION_FAILED` or `SLUG_CONFLICT`.** Correct the arguments or choose a unique slug. After a timeout or other uncertain write, check the administrator list for the original slug before retrying.
+- **Empty public results.** Publish a post as the administrator to make it visible to public tools.
+
+Run `pnpm --filter @publication-hub/mcp test` for the compiled stdio suite. It exercises SDK 2.5.0 using the `2025-11-25` initialization and `2026-07-28` discovery flows against a loopback fixture. Run `pnpm test:e2e e2e/mcp.spec.ts` after the documented test build and PostgreSQL setup to verify the real rewrite and revocation. The browser fixture uses disposable PostgreSQL and synthetic keys.

@@ -19,7 +19,8 @@
     "admin:reset-local": "bash scripts/reset-local-admin.sh",
     "db:seed": "pnpm --filter @publication-hub/api db:seed",
     "api-key:issue": "pnpm --silent --filter @publication-hub/api api-key:issue",
-    "api-key:revoke": "pnpm --silent --filter @publication-hub/api api-key:revoke"
+    "api-key:revoke": "pnpm --silent --filter @publication-hub/api api-key:revoke",
+    "mcp:setup-local": "pnpm --silent --filter @publication-hub/api mcp:setup-local"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

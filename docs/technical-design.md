@@ -4,7 +4,7 @@
 **Updated:** 2026-12-07  
 **Source requirements:** `docs/PRD.md`  
 **Repository:** `publication-hub`  
-**Status:** M0 through M2 are complete. M3 PR-11 adds scoped API credentials and a draft-only REST endpoint.
+**Status:** M0 through M2 are complete. M3 PR-11 completed scoped API credentials and the draft-only REST endpoint. PR-12 implements the local stdio MCP server.
 
 ## 1. Accepted architecture decisions
 
@@ -289,7 +289,9 @@ Verified source: https://github.com/TuuZzee/portfolio/blob/main/src/styles/globa
 
 - Use official TypeScript SDK's **stdio** transport and validate tool inputs with shared Zod schemas.
 - MCP stdout is reserved for protocol messages: diagnostics/logs go to stderr.
-- The local MCP process reads API base URL and bearer credential from local environment/secret config, never from tracked files.
+- The local Node.js process reads `PH_MCP_API_BASE_URL` and optional `PH_MCP_API_KEY` from the host's environment. The MCP host launches the compiled server via stdio. Its REST client calls the Next.js `/api/*` rewrite, which forwards to NestJS and PostgreSQL.
+- Public reads are anonymous. Only `create_draft` attaches the Bearer credential. NestJS enforces draft creation scope and the administrator remains responsible for publication.
+- The SDK serves stdio only. The REST client rejects redirects, bounds time and response size, and asks the caller to verify the slug after an uncertain write. It has no database or administrator session access.
 - API credentials must not grant admin session access, and `POST /api/integrations/drafts` calls the same PostsService used by the browser admin create workflow.
 - Write integration tests for handshake, positive reads, denied draft access, draft creation, revoked key and inability to publish/unpublish.
 

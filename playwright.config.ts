@@ -12,6 +12,8 @@ process.env.PH_E2E_ADMIN_EMAIL = "browser-admin@example.test";
 process.env.PH_E2E_ADMIN_PASSWORD ??= randomBytes(32).toString("base64url");
 
 process.env.PH_E2E_DRAFT_TOKEN ??= generateDraftToken();
+process.env.PH_E2E_MCP_TOKEN ??= generateDraftToken();
+process.env.PH_E2E_EXPIRED_MCP_TOKEN ??= generateDraftToken();
 
 const webEnv = { API_INTERNAL_ORIGIN: apiOrigin, PUBLIC_BASE_URL: webOrigin };
 
@@ -61,6 +63,10 @@ export default defineConfig({
         PH_E2E_READER_FIXTURE: "1",
         PH_E2E_DRAFT_HASH: hashDraftToken(process.env.PH_E2E_DRAFT_TOKEN),
         PH_E2E_DRAFT_TOKEN: "",
+        PH_E2E_MCP_TOKEN: "",
+        PH_E2E_EXPIRED_MCP_TOKEN: "",
+        PH_E2E_MCP_HASH: hashDraftToken(process.env.PH_E2E_MCP_TOKEN),
+        PH_E2E_EXPIRED_MCP_HASH: hashDraftToken(process.env.PH_E2E_EXPIRED_MCP_TOKEN),
         HOST: "127.0.0.1",
         PORT: "4100",
         PUBLIC_BASE_URL: webOrigin,
