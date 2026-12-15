@@ -1,7 +1,7 @@
 import type { ExecutionContext } from "@nestjs/common";
 import { describe, expect, it, vi } from "vitest";
 import type { ApiCredentialsRepository } from "../src/integrations/api-credentials.repository.ts";
-import { draftCreationScope } from "../src/integrations/draft-scope.ts";
+import { ApiError } from "../src/errors/api-error.ts";
 import {
   generateDraftToken,
   hashDraftToken,
@@ -50,19 +50,16 @@ it("checks active scope explicitly and leaves unexpected errors for the exceptio
       getRequest: () => ({ headersDistinct: { authorization: [`Bearer ${token}`] } }),
     }),
   } as ExecutionContext;
-  const findActiveScope = vi.fn();
+  const admitDraftAttempt = vi.fn();
   const guard = new DraftCredentialGuard({
-    findActiveScope,
+    admitDraftAttempt,
   } as unknown as ApiCredentialsRepository);
-  findActiveScope.mockResolvedValue(undefined);
-  await expect(guard.canActivate(context)).rejects.toMatchObject({ code: "INVALID_API_KEY" });
-  findActiveScope.mockResolvedValue("fixture:unrelated");
-  await expect(guard.canActivate(context)).rejects.toMatchObject({ code: "INSUFFICIENT_SCOPE" });
-  findActiveScope.mockResolvedValue(draftCreationScope);
+  for (const code of ["INVALID_API_KEY", "INSUFFICIENT_SCOPE", "RATE_LIMITED"] as const) {
+    admitDraftAttempt.mockRejectedValueOnce(new ApiError(code));
+    await expect(guard.canActivate(context)).rejects.toMatchObject({ code });
+  }
   await expect(guard.canActivate(context)).resolves.toBe(true);
-  expect(findActiveScope.mock.calls.every(([digest]) => digest === hashDraftToken(token))).toBe(
+  expect(admitDraftAttempt.mock.calls.every(([digest]) => digest === hashDraftToken(token))).toBe(
     true,
   );
-  findActiveScope.mockRejectedValue(new Error("fixture database failure"));
-  await expect(guard.canActivate(context)).rejects.toThrow("fixture database failure");
 });

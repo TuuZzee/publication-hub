@@ -27,6 +27,8 @@ it("generates a deterministic, valid OpenAPI document for the implemented public
     "/api/admin/posts/{id}",
     "/api/admin/posts/{id}/publish",
     "/api/admin/posts/{id}/unpublish",
+    "/api/admin/integrations/credentials",
+    "/api/admin/integrations/credentials/{id}/revoke",
     "/api/integrations/drafts",
   ]);
 });
@@ -128,4 +130,19 @@ it("documents draft-only Bearer access with the shared draft and post schemas", 
   });
   expect(post.responses["401"].description).toBe("INVALID_API_KEY");
   expect(post.responses["403"].description).toBe("INSUFFICIENT_SCOPE");
+});
+
+it("documents credential management as cookie-only with CSRF on writes and a metadata-only list", () => {
+  const { paths, components } = createOpenApiDocument();
+  const credentials = paths["/api/admin/integrations/credentials"];
+  expect(credentials.get.security).toEqual([{ AdminSession: [] }, { LocalAdminSession: [] }]);
+  expect(credentials.post.parameters.map(({ name }) => name)).toEqual(["Origin", "X-CSRF-Token"]);
+  expect(paths["/api/admin/integrations/credentials/{id}/revoke"].post.responses).toHaveProperty(
+    "204",
+  );
+  expect(JSON.stringify(components.schemas.ApiCredentialList)).not.toMatch(
+    /"token"|keyHash|csrfToken/,
+  );
+  expect(components.schemas.IssuedApiCredential.properties).toHaveProperty("token");
+  expect(paths["/api/integrations/drafts"].post.responses).toHaveProperty("429");
 });

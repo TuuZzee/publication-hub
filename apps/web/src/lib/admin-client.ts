@@ -1,4 +1,8 @@
 import {
+  ApiCredentialIdSchema,
+  ApiCredentialListSchema,
+  CreateApiCredentialSchema,
+  IssuedApiCredentialSchema,
   AuthenticatedSessionSchema,
   LoginSchema,
   PostIdSchema,
@@ -7,6 +11,7 @@ import {
   REQUEST_CLIENT_HEADER,
   SessionStatusSchema,
   type CreateDraft,
+  type Pagination,
   type Post,
   type UpdateDraft,
 } from "@publication-hub/contracts";
@@ -17,6 +22,7 @@ type BrowserPath =
   | "/api/auth/login"
   | "/api/auth/logout"
   | "/api/auth/session"
+  | `/api/admin/integrations/credentials${"" | `?${string}` | `/${string}/revoke`}`
   | "/api/admin/posts"
   | `/api/admin/posts/${string}`;
 
@@ -144,4 +150,46 @@ export async function mutateAdminPost(
     }
     return result;
   });
+}
+
+const credentialPath = "/api/admin/integrations/credentials";
+
+export function readBrowserCredentials({ page, limit }: Pagination) {
+  const query = new URLSearchParams({ page: String(page), limit: String(limit) });
+  return readAdminResponse(
+    () => browserRequest(`${credentialPath}?${query}`),
+    200,
+    ApiCredentialListSchema,
+  );
+}
+
+export async function issueCredential(input: unknown) {
+  const parsed = CreateApiCredentialSchema.safeParse(input);
+  if (!parsed.success) return validationFailure(parsed.error);
+  return withSession((csrf) =>
+    readAdminResponse(
+      () =>
+        browserRequest(credentialPath, {
+          method: "POST",
+          headers: { ...mutationHeaders(csrf), "Content-Type": "application/json" },
+          body: JSON.stringify(parsed.data),
+        }),
+      201,
+      IssuedApiCredentialSchema,
+    ),
+  );
+}
+
+export async function revokeCredential(id: string) {
+  if (!ApiCredentialIdSchema.safeParse(id).success) return adminFailure("VALIDATION_FAILED");
+  return withSession((csrf) =>
+    readAdminResponse(
+      () =>
+        browserRequest(`${credentialPath}/${encodeURIComponent(id)}/revoke`, {
+          method: "POST",
+          headers: mutationHeaders(csrf),
+        }),
+      204,
+    ),
+  );
 }

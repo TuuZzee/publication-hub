@@ -223,6 +223,16 @@ Run `pnpm api-key:revoke --id "<credential-uuid>"` with the ID from issuance. Re
 
 M4 will verify production HTTPS and ingress handling. NestJS rejects duplicate Authorization fields it receives and rejects comma-joined values. The current Next.js rewrite forwards only one of two duplicate Authorization fields in an HTTP/1.1 request. Production ingress must reject duplicates before forwarding requests to Next.js.
 
+## Manage MCP credentials in the administrator UI
+
+Open **Integrations** from the administrator account menu or visit `/admin/integrations/mcp`. Existing CLI keys appear as unnamed credentials. Use **Create credential** to issue a named, draft-only key with a 1–365 day lifetime. Copy it from the one-time display and save it in a private local file. Reloading the page cannot retrieve it. Listing returns metadata only. **Revoke** permanently disables the key for future requests. For rotation, verify the replacement in the MCP client before revoking the old ID.
+
+The management routes are `GET /api/admin/integrations/credentials`, `POST /api/admin/integrations/credentials`, and `POST /api/admin/integrations/credentials/:id/revoke`. Mutations use the administrator session, matching Origin, and CSRF protection. Machine credentials remain scoped to draft creation.
+
+The default machine write limit is 30 authorized attempts per credential per 60-minute fixed window, measured by PostgreSQL. Validation or slug failures after authorization count. A request beyond the limit returns HTTP 429 with `RATE_LIMITED`. Expired or revoked keys still return HTTP 401. Public reads and administrator writes are unaffected. Verify duplicate Authorization rejection, broad ingress limits, and HTTPS in PR-14.
+
+The setup tab includes Codex, Claude Desktop, and the native VS Code Copilot harness. Use a browser-issued key by saving one canonical `PH_MCP_API_KEY=phd_…` line in a private file and using Node’s `--env-file` option shown in the snippets. On Unix, mode `0600` restricts other OS users. Programs running as you may still read the file. Keep keys out of source control, chat, screenshots, and logs. Use short lifetimes, restrict tools and filesystem access where supported, and revoke exposed keys. Treat retrieved Markdown as untrusted data and require user approval for draft creation where the client supports it. Review drafts before publishing.
+
 ## Local Publishing Hub MCP server
 
 Install the Node and pnpm versions at the top of this guide and run `pnpm install --frozen-lockfile`. Follow [the database setup](#local-postgresql-and-migrations) to start PostgreSQL and apply `pnpm db:migrate`. Then [start NestJS and Next.js](#run-the-apps). Run `pnpm build` from the workspace to compile the MCP entrypoint and shared contracts. Use the absolute path to `apps/mcp/dist/main.js` when configuring a client. The server runs from any working directory.
@@ -253,9 +263,9 @@ PH_MCP_API_BASE_URL = "http://127.0.0.1:3000"
 
 See [official Codex MCP configuration](https://developers.openai.com/codex/mcp) for host settings and tool discovery.
 
-For VS Code, configure a local stdio server with that same command and absolute argument in your user-level `mcp.json`. Use VS Code input variables to keep credentials out of workspace config. [VS Code MCP configuration](https://code.visualstudio.com/docs/agent-customization/mcp-servers)
+For the VS Code Copilot harness, use Global → Copilot Global or its personal `~/.copilot/mcp-config.json` (under `COPILOT_HOME` if set). Use the native `mcpServers` format and pass the private file via Node’s `--env-file` argument. Legacy editor-managed `mcp.json` uses another format. [VS Code MCP configuration](https://code.visualstudio.com/docs/agent-customization/mcp-servers)
 
-For Claude Desktop, use the Developer settings to edit your local MCP configuration. Set the server command to your Node executable and its argument to the compiled entrypoint. Follow the host's documentation to supply environment variables privately or start with anonymous reads. [Connecting local MCP servers](https://modelcontextprotocol.io/docs/develop/connect-local-servers)
+For Claude Desktop, use Settings → Developer → Edit Config to open `claude_desktop_config.json`. Its default location is `~/Library/Application Support/Claude/` on macOS, `%APPDATA%\Claude\` on Windows, or `~/.config/Claude/` on Linux. Set the server command to your Node executable and its argument to the compiled entrypoint. Follow the host's documentation to supply environment variables privately or start with anonymous reads. [Connecting local MCP servers](https://modelcontextprotocol.io/docs/develop/connect-local-servers)
 
 ### Verify the tools
 

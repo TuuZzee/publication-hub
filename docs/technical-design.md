@@ -4,7 +4,7 @@
 **Updated:** 2026-12-07  
 **Source requirements:** `docs/PRD.md`  
 **Repository:** `publication-hub`  
-**Status:** M0 through M2 are complete. M3 PR-11 completed scoped API credentials and the draft-only REST endpoint. PR-12 implements the local stdio MCP server.
+**Status:** M0 through M2 are complete. M3 PR-11 completed scoped API credentials and the draft-only REST endpoint. PR-12 completed the local stdio MCP server. PR-13 adds administrator credential management and a database-backed machine-write limit.
 
 ## 1. Accepted architecture decisions
 
@@ -140,6 +140,10 @@ M0 creates `public.user_sessions` through a Drizzle migration and configures `ex
 ### `api_credentials`
 
 `id` UUID PK; `key_hash` unique; `scope='posts:draft:create'`; created/expiry/revocation timestamps. A trusted operator issues an opaque token from 32 bytes of Node.js cryptographic randomness. The CLI prints it once after persistence. PostgreSQL stores the SHA-256 hex digest of the entire token under a unique index. The integration guard accepts Bearer authentication only. Each request checks the digest, expiration, revocation, and exact scope before calling the same draft service used by the administrator API. The credential table has no administrator foreign key, so replacing the local administrator preserves machine credential lifetimes. Browser authorization continues to require its separate session and CSRF checks.
+
+The additive PR-13 migration adds a nullable display name and draft-attempt window state. Management endpoints require an administrator session with Origin and CSRF checks on writes. The issuance response alone contains the plaintext key. Metadata and management responses use no-store. Revocation changes the existing credential row.
+
+An authenticated and appropriately scoped draft request reserves one attempt in a short PostgreSQL transaction. The transaction locks the credential row and uses the database clock to allow 30 attempts per 60-minute fixed window beginning at the first admitted attempt. The reservation commits before the shared draft service validates or inserts a post. Expired and revoked credentials fail before the rate limit is evaluated. This per-credential policy requires separate ingress-wide controls before deployment.
 
 **Migrations:** Drizzle Kit-generated, reviewed SQL changes applied as a controlled deployment step; no implicit automatic migration on every API startup. The API connects at startup when `DATABASE_URL` is set. Integration tests use `TEST_DATABASE_URL` to reach a separate loopback-only PostgreSQL instance and create a fresh database per suite.
 

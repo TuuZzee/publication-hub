@@ -31,7 +31,7 @@ export class AppModule {
     const posts = PostsModule.register(database, auth);
     return {
       module: AppModule,
-      imports: [database, auth, posts, IntegrationsModule.register(database, posts)],
+      imports: [database, auth, posts, IntegrationsModule.register(database, posts, auth)],
       controllers: [
         ...(fixtureController ? [fixtureController] : []),
         ...(docsEnabled ? [DocsController] : []),

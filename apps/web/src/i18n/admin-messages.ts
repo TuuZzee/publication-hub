@@ -1,5 +1,6 @@
 const en = {
   posts: "Manage posts",
+  integrations: "Integrations",
   account: "Account",
   accountUnavailable: "Session status is temporarily unavailable.",
   preview: "Preview draft",
@@ -74,6 +75,7 @@ const en = {
 
 const ko: typeof en = {
   posts: "게시물 관리",
+  integrations: "연동",
   account: "계정",
   accountUnavailable: "일시적으로 세션 상태를 확인할 수 없습니다.",
   preview: "초안 미리보기",

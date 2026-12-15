@@ -26,7 +26,18 @@ export const ApiErrorCodeSchema = z.enum(API_ERROR_CODES);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
 
 export const ApiValidationIssueSchema = z.strictObject({
-  field: z.enum(["title", "slug", "summary", "body", "page", "limit", "email", "password"]),
+  field: z.enum([
+    "title",
+    "slug",
+    "summary",
+    "body",
+    "page",
+    "limit",
+    "email",
+    "password",
+    "name",
+    "expiresInDays",
+  ]),
   code: z.enum([
     "REQUIRED",
     "INVALID_TYPE",
@@ -96,3 +107,5 @@ export {
   type PostStatus,
   type UpdateDraft,
 } from "./posts.js";
+
+export * from "./credentials.js";

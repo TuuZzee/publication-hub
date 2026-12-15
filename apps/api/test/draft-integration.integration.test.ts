@@ -276,22 +276,19 @@ it("rejects missing, malformed, unknown, expired and duplicate credentials", asy
   });
   expect(statuses).toBe(401);
 
-  try {
-    vi.setSystemTime(credential.expiresAt.getTime() - 1);
-    expect(await repository.findActiveScope(hashDraftToken(credential.token))).toBe(
-      draftCreationScope,
-    );
-    vi.setSystemTime(credential.expiresAt);
-    expect(await repository.findActiveScope(hashDraftToken(credential.token))).toBeUndefined();
-    await expectError(
-      await request(path, "POST", bearer(credential.token), draft),
-      401,
-      "INVALID_API_KEY",
-      credential.token,
-    );
-  } finally {
-    vi.useRealTimers();
-  }
+  await expect(
+    repository.admitDraftAttempt(hashDraftToken(credential.token)),
+  ).resolves.toBeUndefined();
+  await database.db
+    .update(apiCredentials)
+    .set({ createdAt: new Date(0), expiresAt: new Date(1) })
+    .where(eq(apiCredentials.id, credential.id));
+  await expectError(
+    await request(path, "POST", bearer(credential.token), draft),
+    401,
+    "INVALID_API_KEY",
+    credential.token,
+  );
   expect(
     SessionStatusSchema.parse(
       await (await request("/api/auth/session", "GET", { cookie: await login() })).json(),
@@ -335,7 +332,7 @@ it("keeps CLI failures and API diagnostics free of sensitive input", async () =>
     SESSION_SECRET: randomBytes(32).toString("base64url"),
     LOG_LEVEL: "debug",
   });
-  const debugLookup = vi.spyOn(debugApp.get(ApiCredentialsRepository), "findActiveScope");
+  const debugLookup = vi.spyOn(debugApp.get(ApiCredentialsRepository), "admitDraftAttempt");
   const previousOrigin = origin;
   const logger = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
   const errorLogger = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
@@ -358,7 +355,7 @@ it("keeps CLI failures and API diagnostics free of sensitive input", async () =>
     const logs = [...logger.mock.calls, ...errorLogger.mock.calls]
       .map(([chunk]) => String(chunk))
       .join("");
-    expect(logs.includes("apiCredentials.findActiveScope")).toBe(true);
+    expect(logs.includes("apiCredentials.admitDraftAttempt")).toBe(true);
     expect(logs.includes(marker) || logs.includes(credential.token) || logs.includes(digest)).toBe(
       false,
     );

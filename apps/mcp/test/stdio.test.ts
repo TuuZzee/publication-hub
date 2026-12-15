@@ -110,7 +110,13 @@ it.each([
           "list_posts",
         ]);
         for (const tool of tools) {
-          expect(tool.description).toBeTruthy();
+          if (tool.name === "create_draft") {
+            expect(tool.annotations).toMatchObject({ readOnlyHint: false, idempotentHint: false });
+            expect(tool.description).toMatch(/user approval/i);
+          } else {
+            expect(tool.annotations).toMatchObject({ readOnlyHint: true });
+            expect(tool.description).toMatch(/author-provided/i);
+          }
           expect(tool.inputSchema).toMatchObject({ type: "object", additionalProperties: false });
           expect(tool.outputSchema?.type).toBe("object");
         }

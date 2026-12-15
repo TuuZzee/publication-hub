@@ -1,8 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
+import { DraftTokenSchema } from "@publication-hub/contracts";
 
 const prefix = "phd_";
-// For 32 bytes, the final base64url character has two unused bits.
-const tokenPattern = /^phd_[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 
 export function generateDraftToken() {
   return prefix + randomBytes(32).toString("base64url");
@@ -13,7 +12,7 @@ export function hashDraftToken(token: string) {
 }
 
 export function isDraftToken(token: string) {
-  return token.length === 47 && tokenPattern.test(token);
+  return DraftTokenSchema.safeParse(token).success;
 }
 
 export function parseDraftBearer(headers: { authorization?: string[] }) {

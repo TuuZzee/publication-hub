@@ -42,7 +42,7 @@ Sign in at `/admin/login` on the web origin. To replace an existing local admini
 
 ## Try MCP in Codex
 
-After the quick start, run from the repo root.
+Use **Integrations** in the administrator menu to manage credentials and get client setup instructions. For the local Codex CLI flow, run this from the repo root after the quick start.
 
 ```sh
 pnpm mcp:setup-local
