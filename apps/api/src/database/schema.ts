@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   check,
   index,
+  integer,
   json,
   pgEnum,
   pgTable,
@@ -81,11 +82,19 @@ export const apiCredentials = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    name: varchar({ length: 80 }),
+    draftWindowStartedAt: timestamp("draft_window_started_at", { withTimezone: true }),
+    draftAttempts: integer("draft_attempts").notNull().default(0),
   },
   (table) => [
     check("api_credentials_key_hash_format", sql`${table.keyHash} ~ '^[0-9a-f]{64}$'`),
     check("api_credentials_scope", sql`${table.scope} = '${sql.raw(draftCreationScope)}'`),
     check("api_credentials_expiration", sql`${table.expiresAt} > ${table.createdAt}`),
     check("api_credentials_revocation", sql`${table.revokedAt} >= ${table.createdAt}`),
+    check("api_credentials_name_nonblank", sql`${table.name} ~ '[^[:space:]]'`),
+    check(
+      "api_credentials_attempt_window",
+      sql`${table.draftAttempts} >= 0 AND ((${table.draftAttempts} = 0) = (${table.draftWindowStartedAt} IS NULL))`,
+    ),
   ],
 );

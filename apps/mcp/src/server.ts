@@ -83,7 +83,7 @@ export function createMcpServer(config: McpConfig) {
     "create_draft",
     {
       description:
-        "Create an unpublished draft using the configured draft credential. Publication requires an administrator.",
+        "Create an unpublished draft using the configured draft credential. Request user approval for this write when supported. Publication requires an administrator.",
       inputSchema: safeInput(CreateDraftSchema),
       outputSchema: DraftPostSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },

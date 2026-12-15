@@ -1,6 +1,7 @@
 import "server-only";
 
 import {
+  ApiCredentialListSchema,
   PostListSchema,
   PostSchema,
   SessionStatusSchema,
@@ -50,6 +51,17 @@ export async function readAdminPost(id: string) {
   );
   if (result.ok && result.data.id.toLowerCase() !== id.toLowerCase())
     return adminFailure("INTERNAL_ERROR");
+  if (!result.ok && result.code === "AUTH_REQUIRED") redirect("/admin/login");
+  return result;
+}
+
+export async function readAdminCredentials({ page, limit }: Pagination) {
+  const query = new URLSearchParams({ page: String(page), limit: String(limit) });
+  const result = await readAdminResponse(
+    () => readApiWithSession(`/api/admin/integrations/credentials?${query}`),
+    200,
+    ApiCredentialListSchema,
+  );
   if (!result.ok && result.code === "AUTH_REQUIRED") redirect("/admin/login");
   return result;
 }

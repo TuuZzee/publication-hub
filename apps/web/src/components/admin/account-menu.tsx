@@ -89,6 +89,9 @@ export function AccountMenu() {
         <AdminLink href="/admin/posts" className="header-dropdown-option">
           {t("posts")}
         </AdminLink>
+        <AdminLink href="/admin/integrations/mcp" className="header-dropdown-option">
+          {t("integrations")}
+        </AdminLink>
         {unavailable ? (
           <button
             type="button"

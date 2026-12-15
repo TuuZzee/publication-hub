@@ -138,5 +138,47 @@ export function authAndAdminPaths(headers: Record<string, object>) {
         responses: { "200": success("Unpublished draft", "Post"), ...writeErrors },
       },
     },
+    "/api/admin/integrations/credentials": {
+      get: {
+        operationId: "listApiCredentials",
+        security: cookie,
+        description: "Non-secret metadata ordered by creation time and ID descending.",
+        parameters: ["page", "limit"].map((name) => ({
+          name,
+          in: "query",
+          required: false,
+          schema: schema(`PaginationQuery/properties/${name}`),
+        })),
+        responses: {
+          "200": success("Credential metadata and pagination", "ApiCredentialList"),
+          ...errors(400, 401, 500),
+        },
+      },
+      post: {
+        operationId: "issueApiCredential",
+        security: cookie,
+        parameters: mutationHeaders,
+        requestBody: body("CreateApiCredential"),
+        responses: {
+          "201": success(
+            "Issued credential. The plaintext token is returned once.",
+            "IssuedApiCredential",
+          ),
+          ...errors(400, 401, 403, 500),
+        },
+      },
+    },
+    "/api/admin/integrations/credentials/{id}/revoke": {
+      parameters: [{ ...id, schema: schema("ApiCredentialId") }],
+      post: {
+        operationId: "revokeApiCredential",
+        security: cookie,
+        parameters: mutationHeaders,
+        responses: {
+          "204": success("Credential revoked or already revoked"),
+          ...errors(400, 401, 403, 404, 500),
+        },
+      },
+    },
   };
 }

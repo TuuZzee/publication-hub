@@ -8,15 +8,15 @@ import { adminUsers, apiCredentials, posts, userSessions } from "../src/database
 import { draftCreationScope } from "../src/integrations/draft-scope.ts";
 import { createIsolatedDatabase } from "./isolated-database.ts";
 
-it("upgrades a populated M2 database once and enforces credential invariants", async () => {
+it("upgrades a populated PR-12 database once and enforces credential invariants", async () => {
   const database = await createIsolatedDatabase();
-  const folder = await mkdtemp(join(tmpdir(), "publication-hub-m2-"));
+  const folder = await mkdtemp(join(tmpdir(), "publication-hub-pr12-"));
   try {
     const source = new URL("../drizzle/", import.meta.url);
     const journal = JSON.parse(await readFile(new URL("meta/_journal.json", source), "utf8")) as {
       entries: { tag: string }[];
     };
-    journal.entries = journal.entries.filter(({ tag }) => /^000[0-2]_/.test(tag));
+    journal.entries = journal.entries.filter(({ tag }) => /^000[0-3]_/.test(tag));
     for (const { tag } of journal.entries) {
       await copyFile(new URL(tag + ".sql", source), join(folder, tag + ".sql"));
     }
@@ -48,10 +48,24 @@ it("upgrades a populated M2 database once and enforces credential invariants", a
       })
       .returning();
 
+    const prior = await database.pool.query(
+      "INSERT INTO api_credentials (key_hash, scope, created_at, expires_at, revoked_at) VALUES ($1, $2, '2020-01-01T00:00:00Z', '2020-02-01T00:00:00Z', '2020-01-15T00:00:00Z') RETURNING *",
+      ["d".repeat(64), draftCreationScope],
+    );
+
     for (let attempt = 0; attempt < 2; attempt++) await applyMigrations(database);
     expect(await database.db.select().from(adminUsers)).toEqual([admin]);
     expect(await database.db.select().from(posts)).toEqual([post]);
     expect(await database.db.select().from(userSessions)).toEqual([session]);
+    const upgraded = await database.pool.query("SELECT * FROM api_credentials");
+    expect(upgraded.rows).toEqual([
+      {
+        ...prior.rows[0],
+        name: null,
+        draft_attempts: 0,
+        draft_window_started_at: null,
+      },
+    ]);
     const { rows } = await database.pool.query("SELECT id FROM drizzle.__drizzle_migrations");
     expect(rows).toHaveLength(journal.entries.length + 1);
 

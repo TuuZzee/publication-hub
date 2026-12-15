@@ -5,7 +5,7 @@
     "format": "oxfmt .github .",
     "format:check": "oxfmt --check .github .",
     "lint": "oxlint --deny-warnings apps packages e2e playwright.config.ts",
-    "typecheck": "tsc --noEmit && turbo run typecheck",
+    "typecheck": "turbo run typecheck && tsc --noEmit",
     "test": "turbo run test",
     "build": "turbo run build",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",

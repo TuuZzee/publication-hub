@@ -2,7 +2,7 @@
 
 **Version:** 0.2  
 **Updated:** 2026-12-07  
-**Status:** M0 through M2 are complete. M2 passed [PR-10 workspace checks](https://github.com/TuuZzee/publication-hub/actions/runs/49230045960). M3 PR-11 completed scoped API credentials and the draft-only endpoint. The local stdio MCP server is the current review slice in PR-12.
+**Status:** M0 through M2 are complete. M2 passed [PR-10 workspace checks](https://github.com/TuuZzee/publication-hub/actions/runs/49230045960). M3 PR-11 completed scoped API credentials and the draft-only endpoint. PR-12 completed the local stdio MCP server. Administrator credential management and machine-write rate limiting are the current PR-13 review slice.
 **Repository:** `publication-hub`  
 **References:** `docs/PRD.md`, `docs/technical-design.md`, `docs/adr/`
 
@@ -163,7 +163,7 @@ The local M2 gate covers the full reader and protected editor workflow in Englis
 
 **Exit:** Key can create drafts only; no administrator permissions are inherited.
 
-### PR-12: MCP server, protocol tests and setup guide (current)
+### PR-12: MCP server, protocol tests and setup guide (complete)
 
 **Deliver:**
 - Stdio MCP server tools `list_posts`, `get_post`, `create_draft` with typed inputs.
@@ -173,11 +173,13 @@ The local M2 gate covers the full reader and protected editor workflow in Englis
 
 **Exit:** An MCP-created draft shows in admin list and remains hidden publicly until the admin publishes it.
 
-### PR-13: Administrator MCP integrations page (planned)
+### PR-13: Administrator MCP integrations page (current)
 
 - Add `/admin/integrations/mcp` with credential listing and metadata, human-readable names, one-time key creation and display, and revocation.
-- Add administrator-protected REST endpoints and an additive credential metadata migration.
+- Add administrator-protected REST endpoints and an additive credential metadata migration. Persist a 30-attempt, 60-minute rate limit per draft credential in PostgreSQL.
 - Reuse the local client setup guide for client-specific instructions. Verify English/Korean localization, keyboard accessibility, and credential management in Chromium.
+
+**Local PR-13 evidence:** Workspace checks passed with 205 unit tests, 55 PostgreSQL integration tests, and 48 Chromium tests. The migration test upgrades a populated PR-12 database. Integration tests exercise the same credential across two API instances, and browser tests cover one-time reveal, copy, revocation, logout, and the English and Korean interface. Hosted PR CI and desktop-client launches have not been verified.
 
 ### M3 gate
 
@@ -189,7 +191,7 @@ All three tools work locally, tool and API errors preserve meaningful codes, and
 
 **Deliver:**
 - Deploy Next.js publicly and NestJS/PostgreSQL privately on Railway, using reviewed service port/environment configuration.
-- Same-origin rewrite and cookie/CSRF smoke tests under actual HTTPS, database migration deployment step and secret handling.
+- Verify the same-origin rewrite, cookie/CSRF checks, duplicate Authorization rejection and ingress-wide limits under real HTTPS. Review migration rollout and secret handling.
 - Document CI vs deployment separation, health monitoring, backups, rollback steps and cost review.
 - Add controlled deployment path using GitHub Actions and/or Railway integration; do not auto-promote unreviewed commits.
 
