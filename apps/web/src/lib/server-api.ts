@@ -1,5 +1,6 @@
 import "server-only";
 
+import { REQUEST_CLIENT_HEADER } from "@publication-hub/contracts";
 import { cookies } from "next/headers";
 import { apiInternalOrigin } from "./api-origin";
 
@@ -17,6 +18,9 @@ export async function readApiWithSession(path: `/api/${string}`) {
     cache: "no-store",
     redirect: "error",
     signal: AbortSignal.timeout(5_000),
-    headers: cookie ? { cookie: `${name}=${encodeURIComponent(cookie.value)}` } : undefined,
+    headers: {
+      [REQUEST_CLIENT_HEADER]: "web-server",
+      ...(cookie && { cookie: `${name}=${encodeURIComponent(cookie.value)}` }),
+    },
   });
 }

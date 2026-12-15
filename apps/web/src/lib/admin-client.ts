@@ -4,6 +4,7 @@ import {
   PostIdSchema,
   PostSchema,
   PostTimestampSchema,
+  REQUEST_CLIENT_HEADER,
   SessionStatusSchema,
   type CreateDraft,
   type Post,
@@ -20,8 +21,11 @@ type BrowserPath =
   | `/api/admin/posts/${string}`;
 
 function browserRequest(path: BrowserPath, init?: RequestInit) {
+  const headers = new Headers(init?.headers);
+  headers.set(REQUEST_CLIENT_HEADER, "web-browser");
   return fetch(path, {
     ...init,
+    headers,
     cache: "no-store",
     credentials: "same-origin",
     redirect: "error",

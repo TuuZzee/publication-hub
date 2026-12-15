@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Logger } from "@nestjs/common";
+import { REQUEST_CLIENT_HEADER, RequestClientSchema } from "@publication-hub/contracts";
 import type { Request, RequestHandler } from "express";
 import { requestIdFor } from "../errors/request-id.ts";
 
@@ -18,6 +19,8 @@ export function routeTemplate(request: Request): string {
 export const logRequest: RequestHandler = (request, response, next) => {
   const requestId = requestIdFor(response);
   const started = performance.now();
+  const claims = request.headersDistinct[REQUEST_CLIENT_HEADER];
+  const client = claims?.length === 1 ? RequestClientSchema.safeParse(claims[0]).data : undefined;
 
   function finish() {
     response.off("finish", finish);
@@ -27,6 +30,7 @@ export const logRequest: RequestHandler = (request, response, next) => {
     logger.log({
       event: "http.request",
       requestId,
+      client: client ?? "unknown",
       method: request.method,
       route: routeTemplate(request),
       status,

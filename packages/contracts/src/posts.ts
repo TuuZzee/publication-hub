@@ -53,23 +53,23 @@ const postFields = {
   updatedAt: PostTimestampSchema,
 };
 
-const draftPost = z.strictObject({
+export const DraftPostSchema = z.strictObject({
   ...postFields,
   status: z.literal("draft"),
   publishedAt: z.null(),
 });
-const publishedPost = z.strictObject({
+export const PublishedPostSchema = z.strictObject({
   ...postFields,
   status: z.literal("published"),
   publishedAt: PostTimestampSchema,
 });
 
-export const PostSchema = z.discriminatedUnion("status", [draftPost, publishedPost]);
+export const PostSchema = z.discriminatedUnion("status", [DraftPostSchema, PublishedPostSchema]);
 export type Post = z.infer<typeof PostSchema>;
 
 export const PostListItemSchema = z.discriminatedUnion("status", [
-  draftPost.omit({ body: true }),
-  publishedPost.omit({ body: true }),
+  DraftPostSchema.omit({ body: true }),
+  PublishedPostSchema.omit({ body: true }),
 ]);
 export type PostListItem = z.infer<typeof PostListItemSchema>;
 

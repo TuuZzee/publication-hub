@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+export const REQUEST_CLIENT_HEADER = "x-publication-hub-client";
+export const RequestClientSchema = z.enum(["web-browser", "web-server", "mcp"]);
+
 export const API_ERROR_CODES = [
   "VALIDATION_FAILED",
   "REQUEST_REJECTED",
@@ -71,6 +74,7 @@ export {
 } from "./admin.js";
 export {
   CreateDraftSchema,
+  DraftPostSchema,
   PaginationMetadataSchema,
   PaginationQuerySchema,
   PostIdSchema,
@@ -80,6 +84,7 @@ export {
   PostSlugSchema,
   PostStatusSchema,
   PostTimestampSchema,
+  PublishedPostSchema,
   UpdateDraftSchema,
   type CreateDraft,
   type Pagination,

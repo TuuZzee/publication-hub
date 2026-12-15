@@ -37,12 +37,20 @@ async function startFixture() {
     const db = new DatabaseService(database);
     if (process.env.PH_E2E_READER_FIXTURE === "1") {
       await prepareReaderFixture(database.db);
-      const keyHash = process.env.PH_E2E_DRAFT_HASH;
-      if (keyHash) {
+      const now = Date.now();
+      const expiresAt = new Date(now + 60 * 60 * 1000);
+      const hashes = [process.env.PH_E2E_DRAFT_HASH, process.env.PH_E2E_MCP_HASH];
+      const active = hashes.flatMap((keyHash) =>
+        keyHash ? [{ keyHash, scope: draftCreationScope, expiresAt }] : [],
+      );
+      if (active.length) await database.db.insert(apiCredentials).values(active);
+      const expiredHash = process.env.PH_E2E_EXPIRED_MCP_HASH;
+      if (expiredHash) {
         await database.db.insert(apiCredentials).values({
-          keyHash,
+          keyHash: expiredHash,
           scope: draftCreationScope,
-          expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+          createdAt: new Date(now - 120_000),
+          expiresAt: new Date(now - 60_000),
         });
       }
     }
