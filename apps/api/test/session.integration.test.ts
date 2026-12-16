@@ -18,7 +18,10 @@ afterAll(async () => {
   await database?.dispose();
 });
 
-async function runApi(origin: string, options: { proxyIp?: string; fixture?: boolean } = {}) {
+async function runApi(
+  origin: string,
+  options: { proxyIp?: string; webProxySecret?: string; fixture?: boolean } = {},
+) {
   const app = await createApi(
     database.url,
     {
@@ -26,6 +29,7 @@ async function runApi(origin: string, options: { proxyIp?: string; fixture?: boo
       SESSION_SECRET: randomBytes(32).toString("base64url"),
       NODE_ENV: origin.startsWith("https:") ? "production" : "test",
       TRUSTED_PROXY_IP: options.proxyIp,
+      WEB_PROXY_SECRET: options.webProxySecret,
     },
     options.fixture === false ? undefined : SessionFixtureController,
   );
@@ -212,6 +216,44 @@ it("rejects missing CSRF and origin headers and sanitizes JSON parser errors", a
         requestId: expect.stringMatching(/^[a-f0-9-]{36}$/),
       },
     });
+  } finally {
+    await api.close();
+  }
+});
+
+it("requires the private Web proof for HTTPS sessions and preserves CSRF protection", async () => {
+  const webProxySecret = randomBytes(32).toString("base64url");
+  const api = await runApi(publicOrigin, { webProxySecret });
+  try {
+    const origin = publicOrigin;
+    const claimedTls = { origin, "x-forwarded-proto": "https" };
+    for (const headers of [claimedTls, { ...claimedTls, "x-ph-web-proxy": "untrusted-fixture" }]) {
+      const response = await api.request({ method: "POST", headers });
+      await expectError(response, 403, "CSRF_INVALID");
+      expect(response.headers.getSetCookie()).toHaveLength(0);
+    }
+    const proof = { "x-ph-web-proxy": webProxySecret };
+    const response = await api.request({ method: "POST", headers: { origin, ...proof } });
+    expect(response.status).toBe(201);
+    const cookieHeader = response.headers.getSetCookie()[0];
+    expect(cookieHeader).toMatch(/^__Host-ph\.sid=.*; Secure;/);
+    const cookie = cookieHeader.split(";")[0];
+    const { csrfToken } = (await response.json()) as { csrfToken: string };
+    expect((await api.request({ headers: { cookie } })).status).toBe(200);
+    await expectError(
+      await api.request({ method: "DELETE", headers: { origin, cookie, ...proof } }),
+      403,
+      "CSRF_INVALID",
+    );
+    expect(
+      (
+        await api.request({
+          method: "DELETE",
+          headers: { origin, cookie, "x-csrf-token": csrfToken, ...proof },
+        })
+      ).status,
+    ).toBe(204);
+    await expectError(await api.request({ headers: { cookie } }), 401, "AUTH_REQUIRED");
   } finally {
     await api.close();
   }

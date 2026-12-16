@@ -23,7 +23,7 @@
 | Monorepo | pnpm workspaces + Turborepo | Independent apps, shared contracts and consistent tasks |
 | Quality | Strict TS, Oxlint, Oxfmt, Vitest, Playwright | A compact, testable engineering baseline |
 | MCP transport | Official TypeScript SDK, local stdio process | Small integration; no remote OAuth service |
-| Deployment | Railway web + private API + PostgreSQL (provisional) | One provider, internal service-to-service routing |
+| Deployment | Railway web + private API + PostgreSQL | One provider, internal service-to-service routing |
 
 Pin mutually compatible stable releases during M0; do not silently accept RC/pre-release dependencies. Follow `docs/adr/` for rationale and non-goals. A different implementation is allowed only after a reviewed ADR that explains why the prior approach failed.
 
@@ -42,7 +42,7 @@ flowchart TB
 - **Next.js** hosts public/admin pages and forwards `/api/:path*` to NestJS's **same path** `/api/:path*`. The `/api` prefix remains present both publicly and internally; Nest sets it once (`setGlobalPrefix('api')`).
 - **NestJS** is the sole owner of authorization, validation, content mutations and database access. Next.js page guards are UX only.
 - **Local MCP server** launches through stdio from an MCP client, uses an HTTP client to reach the web site's `/api/*` proxy, and never opens database connections.
-- **Railway** can supply internal `*.railway.internal` DNS for the API and PostgreSQL networking. Confirm HTTP/private port configuration in M0 and deployment phase; never rely on browser access to private DNS.
+- **Railway** can supply internal `*.railway.internal` DNS for the API and PostgreSQL networking. Web and API bind on `::` on ports 3000 and 4000 respectively. The browser connects to the public Web origin.
 - **Local development** can proxy from Next.js `localhost:3000` to NestJS `localhost:4000` with the same public `/api/*` shape.
 
 **M0 high-risk spike:** prove browser request -> Next.js rewrite -> NestJS -> `Set-Cookie` -> browser cookie -> authenticated follow-up. Also prove Next.js server-only authenticated fetches explicitly forward permitted incoming cookie headers. If rewrites cannot preserve correct headers/semantics, use a minimal same-origin Next.js route handler or controlled ingress proxy, and record the choice. **Do not switch to JWT as the first workaround.**
@@ -310,7 +310,7 @@ Verified source: https://github.com/TuuZzee/portfolio/blob/main/src/styles/globa
 - Serve Swagger UI and OpenAPI JSON only with explicit non-production opt-in. Production rejects `ENABLE_API_DOCS=true`. Health, docs, post, session and error responses use `no-store`.
 - Serve JSON with `nosniff` and `no-referrer`. The body parser limits JSON to 640 KiB and shared schemas bound individual inputs. The API preserves Markdown as text. The reader renders CommonMark to React with raw HTML disabled and an explicit URL policy. Links accept HTTP, HTTPS, and relative paths. Images accept HTTPS and relative paths with browser-side loading and no referrer.
 - Environment variables: `DATABASE_URL`, local-only `TEST_DATABASE_URL`, `SESSION_SECRET`, `PUBLIC_BASE_URL`, `API_INTERNAL_ORIGIN` (web build and server), optional `TRUSTED_PROXY_IP`, `ENABLE_API_DOCS` (non-production), `HOST`, `PORT`, MCP client API origin/token as needed. Add `.env.example` with dummy labels, not real values.
-- Deploy web, API and PostgreSQL on Railway only after a successful local setup and provider verification. The web is public; API/database are private. Deploy migrations explicitly and test rollback/runbook behavior. Choose controlled deployment after CI, rather than automatic release on unreviewed PRs.
+- Deploy the separate Web and API images and private PostgreSQL through a reviewed Railway rollout after CI. API runs Drizzle migrations as a pre-deploy command. The production Web ingress checks ambiguous authorization and authenticates the HTTPS assertion before the API handles sessions. [Deployment runbook](deployment-railway.md) · [ADR-010](adr/ADR-010-railway-web-ingress.md)
 
 Reference: https://docs.railway.com/networking/private-networking
 

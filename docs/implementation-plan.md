@@ -187,13 +187,13 @@ All three tools work locally, tool and API errors preserve meaningful codes, and
 
 ## 7. M4 - Railway deployment and showcase
 
-### PR-14: Hosted services and deployment workflow (planned)
+### PR-14: Hosted services and deployment workflow (hosted verification pending)
 
 **Deliver:**
 - Deploy Next.js publicly and NestJS/PostgreSQL privately on Railway, using reviewed service port/environment configuration.
 - Verify the same-origin rewrite, cookie/CSRF checks, duplicate Authorization rejection and ingress-wide limits under real HTTPS. Review migration rollout and secret handling.
 - Document CI vs deployment separation, health monitoring, backups, rollback steps and cost review.
-- Add controlled deployment path using GitHub Actions and/or Railway integration; do not auto-promote unreviewed commits.
+- Keep CI independent of deployment. Use the TypeScript Railway configuration and manually deploy a reviewed revision. [Deployment runbook](deployment-railway.md)
 
 **Exit:** Hosted session roundtrip, admin workflow, public visibility and MCP REST access all pass smoke tests.
 
