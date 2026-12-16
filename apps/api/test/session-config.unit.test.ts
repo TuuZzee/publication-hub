@@ -42,3 +42,22 @@ it("uses distinct cookie names and retains safe cookie options in HTTPS mode", (
     cookie: { httpOnly: true, secure: true, sameSite: "lax", path: "/" },
   });
 });
+
+it("restricts Web proxy proof to a distinct secret for HTTPS and one trust mechanism", () => {
+  const webProxySecret = randomBytes(32).toString("base64url");
+  const production = { ...env, NODE_ENV: "production", PUBLIC_BASE_URL: "https://example.test" };
+  expect(
+    readSessionConfig(true, { ...production, WEB_PROXY_SECRET: webProxySecret }),
+  ).toMatchObject({
+    webProxySecret,
+    cookieName: "__Host-ph.sid",
+  });
+  for (const invalid of [
+    { ...production, WEB_PROXY_SECRET: "too-short" },
+    { ...production, WEB_PROXY_SECRET: secret },
+    { ...production, WEB_PROXY_SECRET: webProxySecret, TRUSTED_PROXY_IP: "127.0.0.1" },
+    { ...env, WEB_PROXY_SECRET: webProxySecret },
+  ]) {
+    expect(() => readSessionConfig(true, invalid)).toThrow("WEB_PROXY_SECRET");
+  }
+});

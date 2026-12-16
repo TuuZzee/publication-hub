@@ -5,6 +5,7 @@ import session from "express-session";
 import type { Pool } from "pg";
 import type { SessionConfig } from "./config.ts";
 import { ApiError } from "../errors/api-error.ts";
+import { verifyWebTls } from "./web-proxy.ts";
 
 const PgStore = connectPgSimple(session);
 const logger = new Logger("Sessions");
@@ -26,13 +27,14 @@ export class SessionService implements OnModuleDestroy {
   }
 
   attach(app: Express) {
-    const { proxyIp, cookieName, cookie, secret } = this.config;
+    const { proxyIp, cookieName, cookie, secret, webProxySecret } = this.config;
     if (proxyIp) {
       const normalize = (ip: string) => ip.replace(/^::ffff:/, "");
       const trustedIp = normalize(proxyIp);
       app.set("trust proxy", (ip: string, hop: number) => hop === 0 && normalize(ip) === trustedIp);
     }
 
+    if (webProxySecret) app.use("/api", verifyWebTls(webProxySecret));
     const middleware = session({
       store: this.store,
       name: cookieName,
@@ -40,6 +42,7 @@ export class SessionService implements OnModuleDestroy {
       secret,
       resave: false,
       saveUninitialized: false,
+      ...(webProxySecret && { proxy: true }),
     });
     app.use("/api", (request, response, next) => {
       if (request.path === "/health/live") {

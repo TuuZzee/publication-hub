@@ -36,11 +36,25 @@ export function readSessionConfig(databaseAvailable: boolean, env = process.env)
     );
   }
 
+  const webProxySecret = env.WEB_PROXY_SECRET;
+  if (
+    webProxySecret !== undefined &&
+    (!/^[A-Za-z0-9_-]{43,128}$/.test(webProxySecret) ||
+      webProxySecret === secret ||
+      proxyIp ||
+      origin.protocol !== "https:")
+  ) {
+    throw new ConfigurationError(
+      "WEB_PROXY_SECRET must be a separate base64url secret for an HTTPS origin. Configure only one proxy trust mechanism.",
+    );
+  }
+
   const secure = origin.protocol === "https:";
   return {
     secret,
     origin: origin.origin,
     proxyIp,
+    ...(webProxySecret && { webProxySecret }),
     cookieName: secure ? "__Host-ph.sid" : "ph.local.sid",
     cookie: {
       secure,

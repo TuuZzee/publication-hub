@@ -3,10 +3,12 @@ import { TLSSocket } from "node:tls";
 import type { Request } from "express";
 import { ApiError } from "../errors/api-error.ts";
 import type { SessionConfig } from "./config.ts";
+import { hasVerifiedWebTls } from "./web-proxy.ts";
 
 export function requireSameOrigin(request: Request, config: SessionConfig) {
   const site = request.get("sec-fetch-site");
   const secure =
+    hasVerifiedWebTls(request) ||
     (request.socket instanceof TLSSocket && request.socket.encrypted) ||
     (request.secure && request.get("x-forwarded-proto") === "https");
   if (

@@ -1,0 +1,15 @@
+.git
+.github
+**/node_modules
+**/.next
+**/dist
+**/.turbo
+**/.env*
+**/*.env
+**/*.pem
+**/*.key
+**/.codex
+**/.DS_Store
+**/*.log
+test-results
+playwright-report

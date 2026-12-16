@@ -64,13 +64,13 @@ Update the config, restart Codex, and verify a draft call before revoking the ol
 
 ## Common checks
 
-| Command                 | Purpose                                         |
-| ----------------------- | ----------------------------------------------- |
-| `pnpm check`            | Formatting, lint, types, unit tests, and builds |
-| `pnpm db:generate`      | Generate and review Drizzle migrations          |
-| `pnpm test:integration` | API and database integration tests              |
-| `pnpm test:e2e`         | Browser tests through the Next.js rewrite       |
-| `pnpm audit:deps`       | Dependency advisory review                      |
+| Command                 | Purpose                                    |
+| ----------------------- | ------------------------------------------ |
+| `pnpm check`            | Formatting, lint, types, tests, and builds |
+| `pnpm db:generate`      | Generate and review Drizzle migrations     |
+| `pnpm test:integration` | API and database integration tests         |
+| `pnpm test:e2e`         | Browser tests through the Next.js rewrite  |
+| `pnpm audit:deps`       | Dependency advisory review                 |
 
 Use the dedicated test database and build with Playwright’s API origin.
 
@@ -88,6 +88,7 @@ Set `ENABLE_API_DOCS=true` for Swagger UI at `/api/docs` and JSON at `/api/opena
 ## Documentation
 
 - [Development guide](docs/development.md)
+- [Railway deployment runbook](docs/deployment-railway.md)
 - [Technical design](docs/technical-design.md)
 - [Product requirements](docs/PRD.md)
 - [Implementation plan](docs/implementation-plan.md)
