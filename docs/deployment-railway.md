@@ -58,7 +58,7 @@ docker build -f deployment/api.Dockerfile -t publication-hub-api:local .
 docker build -f deployment/web.Dockerfile --build-arg API_INTERNAL_ORIGIN=http://api:4000 -t publication-hub-web:local .
 ```
 
-Both deploy health checks measure process liveness. API startup still requires a database connection. The API-local readiness path performs a bounded PostgreSQL probe, responds with 503 on database failure, and is outside the public rewrite. Use the health checks on demand during verification. Continuous external polling can affect sleep behavior. [Railway health checks](https://docs.railway.com/deployments/healthchecks)
+Both deploy health checks measure process liveness. Web answers its own liveness probe over HTTP and requires a single HTTPS indication from the edge for traffic passed to Next.js. API startup still requires a database connection. The API-local readiness path performs a bounded PostgreSQL probe, responds with 503 on database failure, and is outside the public rewrite. Use the health checks on demand during verification. Continuous external polling can affect sleep behavior. [Railway health checks](https://docs.railway.com/deployments/healthchecks)
 
 ### Bootstrap the administrator
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { createServer } from "node:http";
+import { createServer, request } from "node:http";
 import { test } from "node:test";
 import { createIngress } from "../apps/web/scripts/production.mjs";
 
@@ -25,6 +25,54 @@ test("ambiguous authorization stops before the upstream handler", () => {
     };
     ingress(request, response);
   }
+});
+
+test("Node preserves separate Authorization fields for ingress rejection", async (t) => {
+  let forwarded = false;
+  const server = createServer(
+    createIngress(async (_request, response) => {
+      forwarded = true;
+      response.writeHead(204).end();
+    }, secret),
+  );
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+
+  const response = await new Promise((resolve, reject) => {
+    const outgoing = request(
+      {
+        hostname: "127.0.0.1",
+        port: server.address().port,
+        path: "/api/integrations/drafts",
+        method: "POST",
+        headers: [
+          "Host",
+          `127.0.0.1:${server.address().port}`,
+          "X-Forwarded-Proto",
+          "https",
+          "Authorization",
+          "fixture-one",
+          "Authorization",
+          "fixture-two",
+        ],
+      },
+      resolve,
+    );
+    outgoing.once("error", reject);
+    outgoing.end();
+  });
+  response.setEncoding("utf8");
+  let body = "";
+  for await (const chunk of response) body += chunk;
+  assert.equal(response.statusCode, 400);
+  assert.equal(response.headers["cache-control"], "no-store");
+  assert.match(response.headers["x-request-id"], /^[a-f0-9-]{36}$/);
+  assert.deepEqual(JSON.parse(body).error, {
+    code: "REQUEST_REJECTED",
+    message: "Ambiguous authorization",
+    requestId: response.headers["x-request-id"],
+  });
+  assert.equal(forwarded, false);
 });
 
 test("production ingress strips caller forwarding and bounds write routes independently", async (t) => {
@@ -52,10 +100,18 @@ test("production ingress strips caller forwarding and bounds write routes indepe
       method: "POST",
       headers: { "x-forwarded-proto": "https", forwarded: "fixture", "x-forwarded-for": "fixture" },
     });
-  const unverified = await fetch(origin + "/api/auth/session", {
-    headers: { "x-ph-web-proxy": secret, "x-forwarded-proto": "https,http" },
-  });
-  assert.equal(unverified.status, 403);
+  for (const [method, path, protocol] of [
+    ["GET", "/", undefined],
+    ["POST", login, "http"],
+    ["POST", drafts, "https,https"],
+  ]) {
+    const headers = { "x-ph-web-proxy": secret };
+    if (protocol) headers["x-forwarded-proto"] = protocol;
+    const unverified = await fetch(origin + path, { method, headers });
+    assert.equal(unverified.status, 403);
+    assert.equal((await unverified.json()).error.code, "FORBIDDEN");
+  }
+  assert.equal(forwarded, 0);
   for (const [path, limit] of [
     [login, 30],
     [drafts, 60],
@@ -66,10 +122,10 @@ test("production ingress strips caller forwarding and bounds write routes indepe
     assert.equal(rejected?.headers.get("retry-after"), "60");
     assert.equal((await rejected.json()).error.code, "RATE_LIMITED");
   }
-  assert.equal(forwarded, 91);
+  assert.equal(forwarded, 90);
   now += 60_000;
   assert.equal((await send(login)).status, 204);
   assert.equal((await send(drafts)).status, 204);
   assert.deepEqual(await (await fetch(origin + "/health/live")).json(), { status: "ok" });
-  assert.equal(forwarded, 93);
+  assert.equal(forwarded, 92);
 });

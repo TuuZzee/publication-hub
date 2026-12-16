@@ -9,7 +9,7 @@ Railway terminates TLS before the Web service. The same-origin Next.js rewrite c
 
 ## Decision
 
-Run a small Node HTTP server in front of the existing production Next.js request handler. It checks header multiplicity before forwarding, drops incoming forwarding and proof headers, and attaches a shared private proof to API requests only when Railway asserts HTTPS with one `X-Forwarded-Proto` field. API verifies the proof in constant time before session middleware, ignores incoming forwarding metadata, and restores only the verified HTTPS assertion. Express never grants trust based on a caller-provided IP or a private subnet. API still enforces origin, cookies, sessions, CSRF and credential scope. SSR reads existing sessions directly using the cookie.
+Run a small Node HTTP server in front of the existing production Next.js request handler. It checks header multiplicity and requires one `X-Forwarded-Proto: https` field before handing traffic to Next.js. The Web liveness probe can use HTTP. Web drops incoming forwarding and proof headers and attaches a shared private proof to API requests. API verifies the proof in constant time before session middleware, ignores incoming forwarding metadata, and restores only the verified HTTPS assertion. Express never grants trust based on a caller-provided IP or a private subnet. API still enforces origin, cookies, sessions, CSRF and credential scope. SSR reads existing sessions directly using the cookie.
 
 The Web handler has a fixed per-process budget for login and machine draft creation. Existing API budgets continue independently.
 

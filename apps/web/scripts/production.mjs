@@ -42,6 +42,20 @@ export function createIngress(handle, secret, clock = Date.now) {
       reject(response, 400, "REQUEST_REJECTED", "Ambiguous authorization");
       return;
     }
+
+    // Railway health checks reach Web over HTTP and need no API connection.
+    if (request.method === "GET" && path === "/health/live") {
+      response.writeHead(200, { "Cache-Control": "no-store", "Content-Type": "application/json" });
+      response.end('{"status":"ok"}');
+      return;
+    }
+
+    const edgeProtocol = headers["x-forwarded-proto"];
+    if (edgeProtocol?.length !== 1 || edgeProtocol[0] !== "https") {
+      reject(response, 403, "FORBIDDEN", "HTTPS required");
+      return;
+    }
+
     const budget = request.method === "POST" ? budgets.get(path) : undefined;
     if (budget) {
       const now = clock();
@@ -60,21 +74,13 @@ export function createIngress(handle, secret, clock = Date.now) {
       budget.count++;
     }
 
-    const edgeProtocol = headers["x-forwarded-proto"];
     for (const name of Object.keys(request.headers)) {
       if (name === "forwarded" || name.startsWith("x-forwarded-") || name === "x-ph-web-proxy") {
         delete request.headers[name];
       }
     }
-    if (path.startsWith("/api/") && edgeProtocol?.length === 1 && edgeProtocol[0] === "https") {
+    if (path.startsWith("/api/")) {
       request.headers["x-ph-web-proxy"] = secret;
-    }
-
-    // Provider health checks reach the Web service on HTTP and need no API connection.
-    if (request.method === "GET" && path === "/health/live") {
-      response.writeHead(200, { "Cache-Control": "no-store", "Content-Type": "application/json" });
-      response.end('{"status":"ok"}');
-      return;
     }
 
     void handle(request, response).catch(() => {
