@@ -1,10 +1,11 @@
 # Publishing Hub - Technical Design
 
 **Version:** 0.2 (decision baseline)  
-**Updated:** 2026-12-07  
+**Updated:** 2026-12-17
+
 **Source requirements:** `docs/PRD.md`  
 **Repository:** `publication-hub`  
-**Status:** M0–M3 complete. PR-14 deployed to Railway with [operator-reported acceptance](deployment-railway.md#verification-status). PR-15 is in review. Public release requires owner approval.
+[Delivery milestones](implementation-plan.md)
 
 ## 1. Accepted architecture decisions
 
@@ -25,7 +26,7 @@
 | MCP transport | Official TypeScript SDK, local stdio process | Small integration; no remote OAuth service |
 | Deployment | Railway web + private API + PostgreSQL | One provider, internal service-to-service routing |
 
-Pin mutually compatible stable releases during M0; do not silently accept RC/pre-release dependencies. Follow `docs/adr/` for rationale and non-goals. A different implementation is allowed only after a reviewed ADR that explains why the prior approach failed.
+Use stable releases and record architecture changes in a [decision record](adr/).
 
 ## 2. Topology and request paths
 
@@ -49,48 +50,11 @@ The edge terminates TLS and must replace untrusted protocol headers. Web checks 
 
 `/health/live` and `/api/health/live` check Web and API liveness. Only the API loopback interface accepts the database probe at `/internal/health/ready`. [Readiness decision](adr/ADR-009-private-readiness.md)
 
-- **Browser** uses `https://<web-domain>/api/*`. Do not make the browser call a separate API origin or expose the API process publicly on Railway.
-- **Next.js** hosts public/admin pages and forwards `/api/:path*` to NestJS's **same path** `/api/:path*`. The `/api` prefix remains present both publicly and internally; Nest sets it once (`setGlobalPrefix('api')`).
-- **NestJS** is the sole owner of authorization, validation, content mutations and database access. Next.js page guards are UX only.
-- **Local MCP server** launches through stdio from an MCP client, uses an HTTP client to reach the web site's `/api/*` proxy, and never opens database connections.
-- **Railway** can supply internal `*.railway.internal` DNS for the API and PostgreSQL networking. Web and API bind on `::` on ports 3000 and 4000 respectively. The browser connects to the public Web origin.
-- **Local development** can proxy from Next.js `localhost:3000` to NestJS `localhost:4000` with the same public `/api/*` shape.
+Web preserves the `/api` prefix on private requests. NestJS enforces access even when a client skips page guards. Local development mirrors this routing on loopback. [Local routing](development.md#routing-and-sessions)
 
 ## 3. Repository and ownership
 
-```text
-publication-hub/
-├── apps/
-│   ├── web/
-│   │   ├── src/app/                  # /, /posts/[slug], /admin/...
-│   │   ├── src/components/ui/        # shadcn/ui components
-│   │   ├── src/i18n/                 # client provider, English/Korean dictionaries
-│   │   ├── src/lib/api/              # typed REST client and SSR/browser adapters
-│   │   └── src/styles/
-│   ├── api/
-│   │   ├── drizzle/                  # versioned migrations
-│   │   └── src/
-│   │       ├── posts/                # controllers, service, repository
-│   │       ├── auth/                 # sessions, sign-in/out, guards
-│   │       ├── integrations/         # restricted machine credential endpoint
-│   │       ├── database/             # Drizzle schema and connection providers
-│   │       └── common/               # error filter, request IDs, logging
-│   └── mcp/
-│       └── src/                      # stdio server + REST API consumer
-├── packages/
-│   └── contracts/                    # Zod schemas, API error codes/types
-├── docs/
-│   ├── PRD.md
-│   ├── technical-design.md
-│   ├── implementation-plan.md
-│   └── adr/
-├── e2e/                              # Playwright scenarios
-├── .github/workflows/
-├── compose.yaml                      # local PostgreSQL only
-├── pnpm-workspace.yaml
-├── turbo.json
-└── AGENTS.md
-```
+[Web](../apps/web/src/) owns pages, UI, localization and HTTP adapters. [API](../apps/api/src/) owns authentication, integrations, post operations, errors and observability. [MCP](../apps/mcp/src/) runs locally. [Playwright scenarios](../e2e/) exercise their integration.
 
 - `packages/contracts` must not import NestJS, Next.js, PostgreSQL schema, user credentials, network adapters or environment values.
 - `apps/api` owns Drizzle's schema, migrations, entity persistence and all post business rules. `apps/web` and `apps/mcp` are API consumers.
@@ -98,22 +62,7 @@ publication-hub/
 
 ## 4. Dependency version and supply-chain policy
 
-Use pnpm version supporting `minimumReleaseAge`; pin **Node LTS and pnpm exact versions after checking compatibility and release dates**. Make the policy explicit at the monorepo root:
-
-```yaml
-# pnpm-workspace.yaml (release-age policy)
-packages:
-  - 'apps/*'
-  - 'packages/*'
-minimumReleaseAge: 4320 # minutes = 72 hours
-minimumReleaseAgeStrict: true
-minimumReleaseAgeIgnoreMissingTime: false
-trustLockfile: false
-```
-
-This policy must include transitive npm dependencies and must not silently allow newer packages through exceptions. Prefer older stable compatible releases when a desired release is too fresh. If there is no qualifying release, stop and report the conflict instead of bypassing the policy. Use a committed `pnpm-lock.yaml` and `pnpm install --frozen-lockfile` in CI. Never set `trustLockfile: true` to bypass verification. Confirm the effective behavior using the exact pinned pnpm release during M0.
-
-Use reviewed, pinned action references for GitHub Actions. Package age reduces exposure to immediately malicious releases but does not replace audits, lockfile review or vulnerability patching.
+Pin compatible stable Node.js, pnpm and dependency versions after checking release dates. The [workspace policy](../pnpm-workspace.yaml) enforces a 72-hour minimum age for direct and transitive packages, rejects missing release times and rechecks the lockfile. Use an older qualifying release or report the conflict. CI requires the committed frozen lockfile and pinned action revisions. [Audit and upgrade procedure](development.md#dependency-maintenance)
 
 Reference: https://pnpm.io/settings and https://github.com/pnpm/pnpm/blob/main/pnpm/docs/settings/dependency-resolution.md
 
@@ -152,7 +101,7 @@ M0 creates `public.user_sessions` through a Drizzle migration and configures `ex
 
 The additive PR-13 migration adds a nullable display name and draft-attempt window state. Management endpoints require an administrator session with Origin and CSRF checks on writes. The issuance response alone contains the plaintext key. Metadata and management responses use no-store. Revocation changes the existing credential row.
 
-An authenticated and appropriately scoped draft request reserves one attempt in a short PostgreSQL transaction. The transaction locks the credential row and uses the database clock to allow 30 attempts per 60-minute fixed window beginning at the first admitted attempt. The reservation commits before the shared draft service validates or inserts a post. Expired and revoked credentials fail before the rate limit is evaluated. This per-credential policy requires separate ingress-wide controls before deployment.
+An authenticated and appropriately scoped draft request reserves one attempt in a short PostgreSQL transaction. The transaction locks the credential row and uses the database clock to allow 30 attempts per 60-minute fixed window beginning at the first admitted attempt. The reservation commits before the shared draft service validates or inserts a post. Expired and revoked credentials fail before the rate limit is evaluated. Web also applies [per-process request limits](deployment-railway.md#hosted-revalidation).
 
 **Migrations:** Drizzle Kit-generated, reviewed SQL changes applied as a controlled deployment step; no implicit automatic migration on every API startup. The API connects at startup when `DATABASE_URL` is set. Integration tests use `TEST_DATABASE_URL` to reach a separate loopback-only PostgreSQL instance and create a fresh database per suite.
 
@@ -174,6 +123,9 @@ All browser calls use `/api/*` on the web origin; NestJS implements the same rou
 | `DELETE /api/admin/posts/:id` | Admin + CSRF | Delete draft |
 | `POST /api/admin/posts/:id/publish` | Admin + CSRF | Publish |
 | `POST /api/admin/posts/:id/unpublish` | Admin + CSRF | Unpublish |
+| `GET /api/admin/integrations/credentials` | Admin session | List credential metadata |
+| `POST /api/admin/integrations/credentials` | Admin + CSRF | Issue a draft key and reveal it once |
+| `POST /api/admin/integrations/credentials/:id/revoke` | Admin + CSRF | Revoke a key |
 | `POST /api/integrations/drafts` | Scoped bearer | Create draft only, same PostsService |
 | `GET /api/health/live` | None | No-sensitive-detail liveness |
 | `GET /internal/health/ready` | API loopback only | Database readiness |
@@ -185,7 +137,7 @@ Create and update inputs are strict. Draft creation requires a normalized lowerc
 
 The query parser accepts only canonical positive decimal strings. Missing `page` and `limit` default to 1 and 10. Page is capped at 999,999,999 and limit at 50. Arrays from repeated parameters, unknown keys, blank or whitespace-padded values, signs, leading zeroes, decimals, and values outside the range return validation errors. The parser returns numbers. The maximum offset remains a safe JavaScript integer. PostgreSQL uses a single read-only repeatable-read snapshot for the list and count. Offsets can shift across requests if publications change. Malformed slugs fail validation with 400, while a well-formed slug for a draft or missing post returns the same 404.
 
-Generate OpenAPI 3.1 with `node apps/api/dist/openapi/main.js` after building the API. Zod 4 supplies input and output schemas. The spec validator runs in the API unit suite. The spec lists liveness, published reads, and the authenticated admin API. It describes their pagination and slug parameters, shared responses, and request-ID and cache headers.
+[Export the OpenAPI specification](development.md#api-contracts-and-openapi) for request and response schemas.
 
 ## 7. Standardized errors: a first-class contract
 
@@ -224,18 +176,12 @@ Recommended contract tests: mapping of Nest HTTP exceptions and Zod issues, unkn
 
 1. Browser submits credentials to `POST /api/auth/login` on the same public origin.
 2. NestJS validates inputs, rate limits attempts, verifies the Argon2id hash and regenerates the session ID on success.
-3. Session record persists in PostgreSQL via `connect-pg-simple`. Production cookie: `__Host-ph.sid`, `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`, bounded expiry (proposed eight hours). Loopback HTTP development uses a separate `ph.local.sid` cookie and keeps the other attributes apart from `Secure`.
+3. Session record persists in PostgreSQL via `connect-pg-simple`. Production cookie: `__Host-ph.sid`, `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`, eight-hour maximum age. Loopback HTTP development uses a separate `ph.local.sid` cookie and keeps the other attributes apart from `Secure`.
 4. Admin API guards load the session and verify the admin identity on each request. Session expiry and logout invalidate access server-side.
-5. State-changing browser requests require same-origin Origin/Fetch Metadata verification and a session-bound CSRF token (unless M0 proves another mature equivalent control and documents it). Apply origin protection to sign-in too. Reject unexpected origins; do not trust arbitrary `X-Forwarded-*` values without a controlled proxy configuration.
+5. Check Origin and available Fetch Metadata on sign-in and browser mutations. Authenticated writes also require a session-bound CSRF token.
 6. Browser does not store auth credentials, bearer tokens or session IDs in localStorage. Do not use JWT for the MVP. MCP bearer credentials are never treated as an admin session.
 
-Next.js server-side reads of protected admin data must explicitly forward the **specific incoming cookie** to a **fixed trusted API origin**, not all incoming headers to arbitrary destinations. Next.js server components cannot assume cookies accompany server-to-server fetches automatically. Distinguish 401 (login needed) from 403 (forbidden) in UI while preserving server protection.
-
-M0 exercises a separate loopback-only API fixture and a gated SSR page. SSR forwards only the selected cookie to the validated API origin and disables caching and redirects. The API rewrite's destination is compiled at build time. Playwright builds and starts Next.js with the same value and uses a dedicated PostgreSQL test service.
-
-HTTPS checks cover cookie attributes, exact trusted socket peers, and rejection of unexpected Origin, Fetch Metadata, and protocol headers. Before enabling proxy trust in deployment, require the TLS ingress to overwrite client-supplied forwarding headers and block origin bypass. A real HTTPS browser roundtrip remains a deployment verification task.
-
-Login and session status return a safe administrator identity and session-bound CSRF token when authenticated. Anonymous status is explicitly unauthenticated and creates no persistent session. Successful login regenerates the ID and rotates CSRF state. Authorization rechecks the stored administrator on every protected request. The process-local limiter keeps up to 256 socket-peer windows plus one overflow window, and caps concurrent credential checks process-wide. Clients sharing a relay share its budget until the ingress is verified for per-browser identity. Operational commands and the documented local verification limits are in the [development guide](development.md).
+Anonymous status creates no persistent session. Login rotates CSRF state. Authenticated session responses include a safe administrator identity and CSRF token. The UI distinguishes 401 (login needed) from 403 (forbidden). [Login limits](development.md#administrator-api-and-local-data) · [Proxy trust](adr/ADR-010-railway-web-ingress.md) · [Hosted checks](deployment-railway.md#hosted-revalidation)
 
 Administrator listing uses the shared summary and pagination DTOs with `updatedAt DESC, id DESC` ordering. The protected PATCH, DELETE, publish, and unpublish routes pass `X-Expected-Updated-At` into the existing post service after validating the timestamp. Creating a draft uses the same service without a revision precondition.
 
@@ -245,12 +191,14 @@ A dirty editor registers a browser leave warning for document navigation and rel
 
 ## 9. Client-only localization (no localized URLs)
 
-Routes are exactly:
+User-facing routes
 
 ```text
 /                      published list
 /posts/[slug]          published detail
+/admin                 redirect to the post list
 /admin/login           sign-in
+/admin/integrations/mcp manage draft credentials
 /admin/posts           admin list
 /admin/posts/new       create draft
 /admin/posts/[id]      edit draft or published read-only detail
@@ -313,15 +261,9 @@ Verified source: https://github.com/TuuZzee/portfolio/blob/main/src/styles/globa
 - Set `Cache-Control: no-store` for post API reads and session endpoints; use dynamic/no-store rendering for public content and admin pages. Avoid CDN caching of HTML/post responses.
 - The Next.js reader calls NestJS over `API_INTERNAL_ORIGIN` with anonymous, uncached GETs and rejects redirects and malformed responses. The article and metadata share a request-scoped read. The read path distinguishes public 404s from upstream failures.
 - Publicly unreadable drafts and newly unpublished posts must return 404 on the **next fresh request**. Browser back/forward history may still show prior client-held data; ensure new network reads never return it.
-- Use structured logs with a request ID, route, method, outcome, duration and redaction. Avoid logging cookies, bearer tokens, passwords or full draft bodies.
-- NestJS emits production JSON and human-readable development logs. `LOG_LEVEL` supports `error`, `warn`, `info`, and `debug`. Development defaults to `info`, and production and tests default to `warn`. Request completions are informational. Debug adds correlated database operation names and timing without SQL or its values.
-- Public `/api/health/live` stays independent of PostgreSQL. Private `/internal/health/ready` probes PostgreSQL only from API-local loopback and is outside the Next.js rewrite. [ADR-009](adr/ADR-009-private-readiness.md)
-- Serve Swagger UI and OpenAPI JSON only with explicit non-production opt-in. Production rejects `ENABLE_API_DOCS=true`. Health, docs, post, session and error responses use `no-store`.
-- Serve JSON with `nosniff` and `no-referrer`. The body parser limits JSON to 640 KiB and shared schemas bound individual inputs. The API preserves Markdown as text. The reader renders CommonMark to React with raw HTML disabled and an explicit URL policy. Links accept HTTP, HTTPS, and relative paths. Images accept HTTPS and relative paths with browser-side loading and no referrer.
-- Environment variables: `DATABASE_URL`, local-only `TEST_DATABASE_URL`, `SESSION_SECRET`, `PUBLIC_BASE_URL`, `API_INTERNAL_ORIGIN` (web build and server), `WEB_PROXY_SECRET` for Railway or `TRUSTED_PROXY_IP` for a verified fixed peer, `ENABLE_API_DOCS` (non-production), `HOST`, `PORT`, MCP client API origin/token as needed. Use `.env.example` for local defaults.
-- Deploy the separate Web and API images and private PostgreSQL through a reviewed Railway rollout after CI. API runs Drizzle migrations as a pre-deploy command. The production Web ingress checks ambiguous authorization and authenticates the HTTPS assertion before the API handles sessions. [Deployment runbook](deployment-railway.md) · [ADR-010](adr/ADR-010-railway-web-ingress.md)
-
-Reference: https://docs.railway.com/networking/private-networking
+- Correlate requests and database operations by request ID. Exclude credentials, SQL values and content from diagnostics. [Logging and health](development.md#logging-and-health)
+- Keep Markdown as text in storage and apply the [reader rendering policy](development.md#public-reader) in Web. [Response headers and input limits](development.md#request-and-response-safety)
+- Use the [local environment template](../.env.example) for development and the [Railway runbook](deployment-railway.md) for production variables, migrations and recovery.
 
 ## 13. Test strategy
 
