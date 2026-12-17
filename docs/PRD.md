@@ -1,9 +1,11 @@
 # Publishing Hub - Product Requirements Document
 
 **Version:** 0.2 (accepted MVP baseline)  
-**Updated:** 2026-12-07  
-**Repository:** `publication-hub` (planned private repository, to be made public after release)  
-**Status:** Product scope and technical constraints agreed. M0 is complete. M1 PR-05 completed public reads and the post lifecycle. M1 PR-06 completed administrator authentication and protected post endpoints. PR-07 hardens the backend for M2.
+**Updated:** 2026-12-17
+
+**Repository:** `publication-hub`
+
+[Delivery milestones](implementation-plan.md)
 
 ## 1. Overview
 
@@ -120,27 +122,9 @@ Exactly one administrator account is provisioned via a secrets-aware CLI. There 
 - Public queries always filter by `published` at the data access boundary; public access to a draft returns 404, not the existence or content of the draft.
 - Concurrent state changes must not silently overwrite each other; use conditional updates or transactions.
 
-## 6. Illustrative public-facing API
+## 6. API boundary
 
-| Route | Access | Purpose |
-| --- | --- | --- |
-| `GET /api/posts?page=1&limit=10` | Public | Published list |
-| `GET /api/posts/:slug` | Public | Published detail |
-| `POST /api/auth/login` | Public form, protected | Sign in; create session |
-| `POST /api/auth/logout` | Session | Revoke session |
-| `GET /api/auth/session` | Browser | Current admin session / CSRF state |
-| `GET /api/admin/posts` | Admin session | All posts |
-| `GET /api/admin/posts/:id` | Admin session | Admin detail |
-| `POST /api/admin/posts` | Admin session | Create draft |
-| `PATCH /api/admin/posts/:id` | Admin session | Edit draft |
-| `DELETE /api/admin/posts/:id` | Admin session | Delete draft |
-| `POST /api/admin/posts/:id/publish` | Admin session | Publish |
-| `POST /api/admin/posts/:id/unpublish` | Admin session | Unpublish |
-| `POST /api/integrations/drafts` | Draft-scoped bearer key | Create draft through same service |
-| `GET /api/health/live` | Public | Liveness, no sensitive details |
-| `GET /internal/health/ready` | API loopback only | Database readiness, restricted |
-
-The `/api` namespace is a **routing boundary**, not a version. Add explicit versioning only if incompatible API changes and client support needs justify it in a future ADR.
+The public Web origin serves `/api/*`. Database readiness stays on API loopback. Incompatible API changes require a versioning decision. [Routes and permissions](technical-design.md#6-rest-api-surface) · [Routing decision](adr/ADR-004-api-routing-and-ingress.md)
 
 ## 7. Non-functional requirements
 
@@ -170,10 +154,8 @@ The `/api` namespace is a **routing boundary**, not a version. Add explicit vers
 
 Multi-tenancy; role/approval workflows; scheduling; media uploads; comments; notifications; search; AI article generation; article translation/localization; revisions/rollback; public users; React Native/desktop clients; remote MCP/OAuth; event-driven processing; queues and caches. Each future feature requires a real use case and scoped ADR/implementation plan.
 
-## 10. Accepted decisions and open implementation details
+## 10. Scope and decisions
 
-Accepted: NestJS/Express, PostgreSQL/Drizzle, PostgreSQL-backed cookie sessions, typed error codes, `/api/*` without `/v1`, client-only UI localization with `en`/`ko`, portfolio theme + Tailwind/shadcn, pnpm/Turborepo/Oxc, Playwright/Vitest, local stdio MCP, Railway as provisional host.
-
-To verify during M0: stable compatible package versions satisfying the 72-hour rule; same-origin rewrite/cookie roundtrip; SSR auth forwarding; client locale hydration behavior; Railway private networking, ports and CSRF/origin handling; how generated OpenAPI documents shared Zod schemas.
+See the [architecture decisions](adr/) and [original M0 validation targets](technical-design.md#14-risks-and-m0-validation-gates).
 
 **Scope rule:** Finish a small, secure, polished end-to-end service before adding features.

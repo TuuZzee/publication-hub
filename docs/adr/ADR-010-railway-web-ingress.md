@@ -1,6 +1,7 @@
 # ADR-010 - Authenticate the Web-to-API HTTPS assertion
 
-**Status:** Accepted for local implementation, hosted verification pending  
+**Status:** Accepted. Initial hosted checks reported by the operator for PR-14
+
 **Date:** 2026-12-16
 
 ## Context
@@ -15,4 +16,4 @@ The Web handler has a fixed per-process budget for login and machine draft creat
 
 ## Consequences
 
-Web and API need the same `WEB_PROXY_SECRET`. The public edge must enforce TLS and replace caller-supplied protocol metadata. Keep the API and database private and use no additional listeners or ingress routes that can directly reach the Web handler. Railway's behavior before the request reaches Node is a separate release gate, including whether it preserves enough information for ambiguous Authorization to be rejected. The aggregate budget shares capacity across callers and resets on deployment. [Deployment runbook](../deployment-railway.md)
+Web and API need the same `WEB_PROXY_SECRET`. The public edge must enforce TLS and replace caller-supplied protocol metadata. Keep the API and database private and use no additional listeners or ingress routes that can directly reach the Web handler. The operator observed rejection of duplicate Authorization through public HTTPS and verified forwarding behavior with spoofing probes. These results cover the tested traffic and topology. Repeat the checks after edge, network, HTTP handling or topology changes. The aggregate budget shares capacity across callers and resets on deployment. [Deployment runbook](../deployment-railway.md)

@@ -1,8 +1,10 @@
 # Publishing Hub - MVP Implementation Plan
 
 **Version:** 0.2  
-**Updated:** 2026-12-07  
-**Status:** M0 through M2 are complete. M2 passed [PR-10 workspace checks](https://github.com/TuuZzee/publication-hub/actions/runs/49230045960). M3 PR-11 completed scoped API credentials and the draft-only endpoint. PR-12 completed the local stdio MCP server. Administrator credential management and machine-write rate limiting are the current PR-13 review slice.
+**Updated:** 2026-12-17
+
+**Status:** M0–M3 complete. [PR-14 deployment and acceptance](deployment-railway.md#verification-status) and [PR-15 release verification](release-security-review.md) are documented. Public release requires owner approval.
+
 **Repository:** `publication-hub`  
 **References:** `docs/PRD.md`, `docs/technical-design.md`, `docs/adr/`
 
@@ -10,10 +12,8 @@
 
 - Work on a private repository, reviewing focused branches and PRs against `main`. Make the project public only when the MVP has been reviewed for secrets, license and content rights.
 - Deliver small vertical slices with tests and explicit exit criteria. Prefer clear architecture to feature breadth.
-- All browser APIs are same-origin `/api/*`, unversioned. All UI routes are unlocalized. Client-side English/Korean selection does not alter the URL.
-- Use one typed safe error contract from the start, including a request ID and translated client error-code mappings.
-- Never bypass the package release-age policy (`minimumReleaseAge: 4320` minutes, strict) to get a feature working.
-- NestJS remains the only business-logic/database/security authority. A local stdio MCP server is a REST consumer.
+- Follow the [architecture decisions](adr/) and [dependency policy](technical-design.md#4-dependency-version-and-supply-chain-policy) throughout delivery.
+
 - Avoid implementation schedules until work is estimated against actual changes. Completion criteria are more important than calendar dates.
 
 ## 2. Milestones
@@ -111,7 +111,7 @@ Clean clone + pinned tools + 72-hour policy + local DB + green CI smoke + same-o
 
 ### M1 gate
 
-A new local admin can be provisioned securely; all post operations work by REST; direct unauthorized mutations and public draft queries fail; error codes and HTTP statuses are consistent. The M1 gate was satisfied in local verification. M4 verifies real TLS, Railway private networking, ingress forwarding, and API-local readiness in deployment.
+A new local admin can be provisioned securely; all post operations work by REST; direct unauthorized mutations and public draft queries fail; error codes and HTTP statuses are consistent. The M1 gate was satisfied in local verification. See the [deployment record](deployment-railway.md#verification-status) for hosted evidence.
 
 ## 5. M2 - Next.js public and admin interfaces
 
@@ -137,7 +137,7 @@ A new local admin can be provisioned securely; all post operations work by REST;
 
 **Exit:** One administrator completes the workflow through the web without direct API tooling.
 
-### PR-10: Playwright and accessibility verification (current)
+### PR-10: Playwright and accessibility verification (complete)
 
 **Deliver:**
 - Full browser flow: login -> create draft -> publish -> public read -> unpublish -> verify not found -> logout.
@@ -149,7 +149,7 @@ A new local admin can be provisioned securely; all post operations work by REST;
 
 ### M2 gate
 
-The local M2 gate covers the full reader and protected editor workflow in English and Korean, plus keyboard, responsive, accessibility, and session-security checks. GitHub Actions verified the M2 gate on PR-10. Production HTTPS and ingress verification remain in M4.
+The local M2 gate covers the full reader and protected editor workflow in English and Korean, plus keyboard, responsive, accessibility, and session-security checks. GitHub Actions verified the M2 gate on PR-10. See the M4 deployment record for hosted results.
 
 ## 6. M3 - Local MCP integration
 
@@ -173,13 +173,13 @@ The local M2 gate covers the full reader and protected editor workflow in Englis
 
 **Exit:** An MCP-created draft shows in admin list and remains hidden publicly until the admin publishes it.
 
-### PR-13: Administrator MCP integrations page (current)
+### PR-13: Administrator MCP integrations page (complete)
 
 - Add `/admin/integrations/mcp` with credential listing and metadata, human-readable names, one-time key creation and display, and revocation.
 - Add administrator-protected REST endpoints and an additive credential metadata migration. Persist a 30-attempt, 60-minute rate limit per draft credential in PostgreSQL.
 - Reuse the local client setup guide for client-specific instructions. Verify English/Korean localization, keyboard accessibility, and credential management in Chromium.
 
-**Local PR-13 evidence:** Workspace checks passed with 205 unit tests, 55 PostgreSQL integration tests, and 48 Chromium tests. The migration test upgrades a populated PR-12 database. Integration tests exercise the same credential across two API instances, and browser tests cover one-time reveal, copy, revocation, logout, and the English and Korean interface. Hosted PR CI and desktop-client launches have not been verified.
+**Local PR-13 evidence:** Workspace checks passed with 205 unit tests, 55 PostgreSQL integration tests, and 48 Chromium tests. The migration test upgrades a populated PR-12 database. Integration tests exercise the same credential across two API instances, and browser tests cover one-time reveal, copy, revocation, logout, and the English and Korean interface. The PR-13 local run excluded hosted CI and desktop-client launches.
 
 ### M3 gate
 
@@ -187,7 +187,7 @@ All three tools work locally, tool and API errors preserve meaningful codes, and
 
 ## 7. M4 - Railway deployment and showcase
 
-### PR-14: Hosted services and deployment workflow (hosted verification pending)
+### PR-14: Hosted services and deployment workflow (deployed)
 
 **Deliver:**
 - Deploy Next.js publicly and NestJS/PostgreSQL privately on Railway, using reviewed service port/environment configuration.
@@ -197,12 +197,14 @@ All three tools work locally, tool and API errors preserve meaningful codes, and
 
 **Exit:** Hosted session roundtrip, admin workflow, public visibility and MCP REST access all pass smoke tests.
 
-### PR-15: Release verification and documentation (planned)
+### PR-15: Release verification and documentation
 
 **Deliver:**
 - Clean-clone README, architecture diagram, API/OpenAPI link, admin bootstrap and MCP setup, database migration and release runbook.
 - Final security review for secrets, source contents, permissions, licenses, dependency audit and public demo data.
-- Portfolio-ready summary, screenshots/demonstration flow, and checklist for switching repository from private to public.
+- Portfolio summary, screenshots and demonstration flow. The owner manages the publication checklist separately.
+
+[Engineering overview](portfolio-overview.md) · [Security review](release-security-review.md)
 
 **Exit:** A reviewer can run or inspect the service independently and understand its design choices, tests and deployment.
 
@@ -223,20 +225,11 @@ Production demo works; release/dependency checks pass; sensitive assets are not 
 | A7 CI/local/hosted reproducibility | M0 PR-01/02; M4 PR-14/15 |
 | A8 MCP draft | M3 PR-11/12; M4 demo |
 
-## 9. Final release smoke checklist
+## 9. Release verification
 
-1. Install exact pinned Node/pnpm versions and run `pnpm install --frozen-lockfile` with the 72-hour dependency-age policy active.
-2. Start isolated PostgreSQL, apply migrations, bootstrap admin and load safe demo posts.
-3. Run formatting, linting, typecheck, builds, unit/API integration tests and Playwright.
-4. Access `/` and `/posts/[slug]` without localized prefixes. Confirm `ko-KR` browser preference picks Korean; stored manual choice overrides it; URLs remain unchanged.
-5. Sign in, create draft, publish; confirm public detail/API and safe Markdown.
-6. Unpublish; confirm public API and fresh pages return 404 while the admin still sees the draft.
-7. Sign out; verify protected API and admin pages deny unauthorized access and no stale session remains.
-8. Create a draft through local MCP. Confirm admin-only visibility and that the MCP key cannot publish/edit/delete.
-9. Revoke the MCP key and verify writes fail safely with a stable error code.
-10. Exercise invalid input/conflict/unexpected exception; verify `{error:{code,message,requestId}}` everywhere, no leaks and correct bilingual client mapping.
-11. Verify real HTTPS/secure cookies, proxy headers, health checks, backup/migration procedure and rollback plan on Railway.
-12. Confirm no secrets, personal data, or private assets in repository/history, browser bundles, logs or CI artifacts before publication.
+Run the [local setup](../README.md#quick-start), [test suite](development.md#tests) and [demonstration](portfolio-overview.md#local-demonstration). Check that a saved language overrides `ko-KR` without URL changes, Markdown renders safely, and signing out denies protected access. Verify machine credentials cannot edit, delete or publish. Exercise invalid input, conflicts and unexpected failures against the [error contract](technical-design.md#7-standardized-errors-a-first-class-contract) in both languages.
+
+Review [hosted checks and recovery](deployment-railway.md#hosted-revalidation) and [publication risks](release-security-review.md#findings) before owner approval.
 
 ## 10. Deferred follow-up projects
 
