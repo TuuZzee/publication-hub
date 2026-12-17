@@ -2,7 +2,7 @@
 
 **Version:** 0.2  
 **Updated:** 2026-12-07  
-**Status:** M0–M3 complete. PR-14 deployed to Railway with [operator-reported acceptance](deployment-railway.md#verification-status). PR-15 is in review. [Public release requires owner approval](publication-checklist.md).
+**Status:** M0–M3 complete. PR-14 deployed to Railway with [operator-reported acceptance](deployment-railway.md#verification-status). PR-15 is in review. Public release requires owner approval.
 **Repository:** `publication-hub`  
 **References:** `docs/PRD.md`, `docs/technical-design.md`, `docs/adr/`
 
@@ -204,7 +204,7 @@ All three tools work locally, tool and API errors preserve meaningful codes, and
 - Final security review for secrets, source contents, permissions, licenses, dependency audit and public demo data.
 - Portfolio-ready summary, screenshots/demonstration flow, and checklist for switching repository from private to public.
 
-[Engineering overview](portfolio-overview.md) · [Security review](release-security-review.md) · [Owner checklist](publication-checklist.md)
+[Engineering overview](portfolio-overview.md) · [Security review](release-security-review.md)
 
 **Exit:** A reviewer can run or inspect the service independently and understand its design choices, tests and deployment.
 
