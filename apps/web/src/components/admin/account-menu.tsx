@@ -1,5 +1,6 @@
 "use client";
 
+import { Spinner } from "@/components/ui/spinner";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
@@ -107,6 +108,7 @@ export function AccountMenu() {
             disabled={pending}
             onClick={() => void logout()}
           >
+            {pending && <Spinner className="me-2" />}
             {t(pending ? "pending" : "signOut")}
           </button>
         )}

@@ -44,7 +44,9 @@ test("completes the publication lifecycle through the Korean interface", async (
   });
   try {
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("button", { name: "처리 중…" })).toBeDisabled();
+    const pending = page.getByRole("button", { name: "처리 중…" });
+    await expect(pending).toBeDisabled();
+    await expect(pending.locator('[data-slot="spinner"]')).toHaveAttribute("aria-hidden", "true");
     await page.keyboard.press("Enter");
   } finally {
     release();

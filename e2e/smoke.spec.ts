@@ -68,3 +68,46 @@ test("private readiness is reachable directly and denied through the public orig
     expect(publicProbe.status()).toBe(404);
   }
 });
+
+test("serves the SVG favicon advertised by the App Router", async ({ page }) => {
+  await page.goto("/");
+  const icon = page.locator('link[rel="icon"][type="image/svg+xml"]');
+  await expect(icon).toHaveAttribute("href", /^\/icon\.svg(\?|$)/);
+  const response = await page.request.get(
+    await icon.evaluate((link: HTMLLinkElement) => link.href),
+  );
+  expect(response.status()).toBe(200);
+  expect(response.headers()["content-type"]).toContain("image/svg+xml");
+  const svg = await response.text();
+  expect(svg).toContain('fill="#17191c"');
+  expect(svg).toContain('fill="#d96b28"');
+});
+
+test("keeps localized footer links accessible on short and narrow pages", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  for (const [path, theme, portfolio, repository] of [
+    ["/?page=0", "light", "Portfolio", "GitHub"],
+    ["/admin/login", "dark", "포트폴리오", "GitHub 저장소"],
+  ] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.goto(path);
+    const footer = page.getByRole("contentinfo");
+    for (const [name, href] of [
+      [portfolio, "https://tuuzzee.github.io/portfolio/"],
+      [repository, "https://github.com/TuuZzee/publication-hub"],
+    ] as const) {
+      const link = footer.getByRole("link", { name, exact: true });
+      await expect(link).toBeVisible();
+      await expect(link).toHaveAttribute("href", href);
+      await expect(link).toHaveAttribute("target", "_blank");
+      await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+      await expect(link.locator("svg")).toHaveAttribute("aria-hidden", "true");
+    }
+    expect(await footer.evaluate((node) => node.getBoundingClientRect().bottom)).toBeCloseTo(
+      900,
+      0,
+    );
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await page.evaluate(() => localStorage.setItem("publishing-hub.locale", "ko"));
+  }
+});

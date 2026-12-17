@@ -1,5 +1,6 @@
 "use client";
 
+import { Spinner } from "@/components/ui/spinner";
 import { AdminLink } from "@/components/admin/admin-link";
 import type { Post } from "@publication-hub/contracts";
 import { useTranslations } from "next-intl";
@@ -224,6 +225,7 @@ export function PostEditor({
         {actions.editable && (
           <div className="flex flex-wrap items-center gap-3">
             <Button type="submit" disabled={!ready || pending || (!!post && !dirty)}>
+              {pending && !post && <Spinner className="me-2" />}
               {t(pending ? "pending" : post ? "save" : "create")}
             </Button>
             <Button disabled={!ready || pending || (!!post && !dirty)} onClick={cancel}>
@@ -294,7 +296,8 @@ export function PostEditor({
             <p className="text-sm text-muted-foreground">{t("saveFirst")}</p>
           )}
           {pending && (
-            <p role="status" className="text-sm text-muted-foreground">
+            <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Spinner />
               {t("pending")}
             </p>
           )}

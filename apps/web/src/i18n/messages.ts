@@ -6,6 +6,8 @@ const en = {
   integrations: integrationMessages.en,
   site: {
     home: "Publishing Hub",
+    portfolio: "Portfolio",
+    repository: "GitHub",
     skip: "Skip to content",
     language: "Language",
     languageSelection: "{code} Language",
@@ -19,6 +21,7 @@ const en = {
     published: "Published {date}",
     back: "All posts",
     loading: "Loading…",
+    slowLoading: "Still loading… The server is looking for its reading glasses.",
     emptyTitle: "No posts yet",
     emptyBody: "Published articles will appear here.",
     invalidTitle: "Invalid page address",
@@ -41,6 +44,8 @@ const ko: typeof en = {
   integrations: integrationMessages.ko,
   site: {
     home: "Publishing Hub",
+    portfolio: "포트폴리오",
+    repository: "GitHub 저장소",
     skip: "본문으로 건너뛰기",
     language: "언어",
     languageSelection: "{code} 언어",
@@ -54,6 +59,7 @@ const ko: typeof en = {
     published: "{date}에 게시",
     back: "모든 게시물",
     loading: "불러오는 중…",
+    slowLoading: "아직 불러오는 중이에요… 서버가 돋보기를 찾고 있어요.",
     emptyTitle: "아직 게시물이 없습니다",
     emptyBody: "게시된 글이 여기에 표시됩니다.",
     invalidTitle: "잘못된 페이지 주소",

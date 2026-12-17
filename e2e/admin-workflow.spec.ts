@@ -273,3 +273,37 @@ test("preserves stale edits, handles session expiry and supports Korean and dark
   await expect(page).toHaveURL("/admin/login");
   await expect(page.getByRole("heading", { name: "관리자 로그인" })).toBeVisible();
 });
+
+test("shows feedback during a protected document navigation", async ({ page }) => {
+  await login(page);
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/admin/posts/new", async (route) => {
+    await gate;
+    await route.continue();
+  });
+  try {
+    // Observe the outgoing document before Playwright starts waiting for the next one.
+    const feedback = await page.getByRole("link", { name: "New post" }).evaluate(
+      (link) =>
+        new Promise<string[]>((resolve) => {
+          const observer = new MutationObserver(() => {
+            const statuses = document.querySelectorAll('[role="status"]');
+            if (!statuses.length) return;
+            observer.disconnect();
+            resolve(Array.from(statuses, (node) => node.textContent ?? ""));
+          });
+          observer.observe(document.body, { childList: true, subtree: true });
+          window.setTimeout(() => resolve([]), 3000);
+          if (link instanceof HTMLAnchorElement) link.click();
+        }),
+    );
+    expect(feedback).toEqual(["Loading…"]);
+  } finally {
+    release();
+  }
+  await expect(page).toHaveURL("/admin/posts/new");
+  await expect(page.locator('[data-slot="spinner"]')).toHaveCount(0);
+});
