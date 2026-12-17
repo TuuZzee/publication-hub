@@ -2,7 +2,7 @@
 
 **Version:** 0.2  
 **Updated:** 2026-12-07  
-**Status:** M0 through M2 are complete. M2 passed [PR-10 workspace checks](https://github.com/TuuZzee/publication-hub/actions/runs/49230045960). M3 PR-11 completed scoped API credentials and the draft-only endpoint. PR-12 completed the local stdio MCP server. Administrator credential management and machine-write rate limiting are the current PR-13 review slice.
+**Status:** M0–M3 complete. PR-14 deployed to Railway with [operator-reported acceptance](deployment-railway.md#verification-status). PR-15 is in review. [Public release requires owner approval](publication-checklist.md).
 **Repository:** `publication-hub`  
 **References:** `docs/PRD.md`, `docs/technical-design.md`, `docs/adr/`
 
@@ -137,7 +137,7 @@ A new local admin can be provisioned securely; all post operations work by REST;
 
 **Exit:** One administrator completes the workflow through the web without direct API tooling.
 
-### PR-10: Playwright and accessibility verification (current)
+### PR-10: Playwright and accessibility verification (complete)
 
 **Deliver:**
 - Full browser flow: login -> create draft -> publish -> public read -> unpublish -> verify not found -> logout.
@@ -149,7 +149,7 @@ A new local admin can be provisioned securely; all post operations work by REST;
 
 ### M2 gate
 
-The local M2 gate covers the full reader and protected editor workflow in English and Korean, plus keyboard, responsive, accessibility, and session-security checks. GitHub Actions verified the M2 gate on PR-10. Production HTTPS and ingress verification remain in M4.
+The local M2 gate covers the full reader and protected editor workflow in English and Korean, plus keyboard, responsive, accessibility, and session-security checks. GitHub Actions verified the M2 gate on PR-10. See the M4 deployment record for hosted results.
 
 ## 6. M3 - Local MCP integration
 
@@ -173,7 +173,7 @@ The local M2 gate covers the full reader and protected editor workflow in Englis
 
 **Exit:** An MCP-created draft shows in admin list and remains hidden publicly until the admin publishes it.
 
-### PR-13: Administrator MCP integrations page (current)
+### PR-13: Administrator MCP integrations page (complete)
 
 - Add `/admin/integrations/mcp` with credential listing and metadata, human-readable names, one-time key creation and display, and revocation.
 - Add administrator-protected REST endpoints and an additive credential metadata migration. Persist a 30-attempt, 60-minute rate limit per draft credential in PostgreSQL.
@@ -187,7 +187,7 @@ All three tools work locally, tool and API errors preserve meaningful codes, and
 
 ## 7. M4 - Railway deployment and showcase
 
-### PR-14: Hosted services and deployment workflow (hosted verification pending)
+### PR-14: Hosted services and deployment workflow (deployed)
 
 **Deliver:**
 - Deploy Next.js publicly and NestJS/PostgreSQL privately on Railway, using reviewed service port/environment configuration.
@@ -197,12 +197,14 @@ All three tools work locally, tool and API errors preserve meaningful codes, and
 
 **Exit:** Hosted session roundtrip, admin workflow, public visibility and MCP REST access all pass smoke tests.
 
-### PR-15: Release verification and documentation (planned)
+### PR-15: Release verification and documentation (in review)
 
 **Deliver:**
 - Clean-clone README, architecture diagram, API/OpenAPI link, admin bootstrap and MCP setup, database migration and release runbook.
 - Final security review for secrets, source contents, permissions, licenses, dependency audit and public demo data.
 - Portfolio-ready summary, screenshots/demonstration flow, and checklist for switching repository from private to public.
+
+[Engineering overview](portfolio-overview.md) · [Security review](release-security-review.md) · [Owner checklist](publication-checklist.md)
 
 **Exit:** A reviewer can run or inspect the service independently and understand its design choices, tests and deployment.
 

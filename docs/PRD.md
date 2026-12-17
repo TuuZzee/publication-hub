@@ -2,8 +2,9 @@
 
 **Version:** 0.2 (accepted MVP baseline)  
 **Updated:** 2026-12-07  
-**Repository:** `publication-hub` (planned private repository, to be made public after release)  
-**Status:** Product scope and technical constraints agreed. M0 is complete. M1 PR-05 completed public reads and the post lifecycle. M1 PR-06 completed administrator authentication and protected post endpoints. PR-07 hardens the backend for M2.
+**Repository:** `publication-hub` (private pending owner approval)
+
+**Status:** M0–M3 complete. PR-14 deployed to Railway with [operator-reported acceptance](deployment-railway.md#verification-status). PR-15 is in review. [Public release requires owner approval](publication-checklist.md).
 
 ## 1. Overview
 
@@ -174,6 +175,6 @@ Multi-tenancy; role/approval workflows; scheduling; media uploads; comments; not
 
 Accepted: NestJS/Express, PostgreSQL/Drizzle, PostgreSQL-backed cookie sessions, typed error codes, `/api/*` without `/v1`, client-only UI localization with `en`/`ko`, portfolio theme + Tailwind/shadcn, pnpm/Turborepo/Oxc, Playwright/Vitest, local stdio MCP, Railway as provisional host.
 
-To verify during M0: stable compatible package versions satisfying the 72-hour rule; same-origin rewrite/cookie roundtrip; SSR auth forwarding; client locale hydration behavior; Railway private networking, ports and CSRF/origin handling; how generated OpenAPI documents shared Zod schemas.
+Original M0 verification targets: stable compatible package versions satisfying the 72-hour rule; same-origin rewrite/cookie roundtrip; SSR auth forwarding; client locale hydration behavior; Railway private networking, ports and CSRF/origin handling; how generated OpenAPI documents shared Zod schemas.
 
 **Scope rule:** Finish a small, secure, polished end-to-end service before adding features.

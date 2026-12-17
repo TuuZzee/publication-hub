@@ -4,7 +4,7 @@
 **Updated:** 2026-12-07  
 **Source requirements:** `docs/PRD.md`  
 **Repository:** `publication-hub`  
-**Status:** M0 through M2 are complete. M3 PR-11 completed scoped API credentials and the draft-only REST endpoint. PR-12 completed the local stdio MCP server. PR-13 adds administrator credential management and a database-backed machine-write limit.
+**Status:** M0–M3 complete. PR-14 deployed to Railway with [operator-reported acceptance](deployment-railway.md#verification-status). PR-15 is in review. [Public release requires owner approval](publication-checklist.md).
 
 ## 1. Accepted architecture decisions
 
@@ -31,12 +31,23 @@ Pin mutually compatible stable releases during M0; do not silently accept RC/pre
 
 ```mermaid
 flowchart TB
-  Browser[Browser: public and admin] -->|one public HTTPS origin| Web[Next.js web]
-  Web -->|/api/* same-origin rewrite| API[NestJS REST API]
-  Web -.->|server-only private API fetch| API
-  MCP[Local MCP client + stdio server] -->|public HTTPS /api/*| Web
-  API --> DB[(PostgreSQL)]
+  Reader[Anonymous reader] -->|HTTPS| Edge[Railway TLS termination]
+  Admin[Administrator browser] -->|HTTPS and session cookie| Edge
+  Client[Local MCP client] -->|stdio| MCP[Local MCP server]
+  MCP -->|HTTPS published reads and draft submissions| Edge
+  Edge --> Web["Public Web · Next.js · port 3000<br/>Reader and admin pages"]
+  subgraph Private["Railway private network"]
+    API["NestJS · port 4000<br/>Authorization, post lifecycle and transactions"]
+    DB[("PostgreSQL 18<br/>Posts, administrator, sessions and credential hashes")]
+    API -->|Drizzle| DB
+  end
+  Web -->|"Same-origin /api/* rewrite"| API
+  Web -.->|Server-rendered reads| API
 ```
+
+The edge terminates TLS and must replace untrusted protocol headers. Web checks for one HTTPS indication, strips forwarding headers and attaches a private proof on API rewrites. NestJS validates that proof before session handling. Browser login requires the configured origin. Authenticated mutations also require the session’s CSRF token. Web forwards the session cookie explicitly for server-rendered administrator reads. [Ingress decision](adr/ADR-010-railway-web-ingress.md)
+
+`/health/live` and `/api/health/live` check Web and API liveness. Only the API loopback interface accepts the database probe at `/internal/health/ready`. [Readiness decision](adr/ADR-009-private-readiness.md)
 
 - **Browser** uses `https://<web-domain>/api/*`. Do not make the browser call a separate API origin or expose the API process publicly on Railway.
 - **Next.js** hosts public/admin pages and forwards `/api/:path*` to NestJS's **same path** `/api/:path*`. The `/api` prefix remains present both publicly and internally; Nest sets it once (`setGlobalPrefix('api')`).
@@ -44,8 +55,6 @@ flowchart TB
 - **Local MCP server** launches through stdio from an MCP client, uses an HTTP client to reach the web site's `/api/*` proxy, and never opens database connections.
 - **Railway** can supply internal `*.railway.internal` DNS for the API and PostgreSQL networking. Web and API bind on `::` on ports 3000 and 4000 respectively. The browser connects to the public Web origin.
 - **Local development** can proxy from Next.js `localhost:3000` to NestJS `localhost:4000` with the same public `/api/*` shape.
-
-**M0 high-risk spike:** prove browser request -> Next.js rewrite -> NestJS -> `Set-Cookie` -> browser cookie -> authenticated follow-up. Also prove Next.js server-only authenticated fetches explicitly forward permitted incoming cookie headers. If rewrites cannot preserve correct headers/semantics, use a minimal same-origin Next.js route handler or controlled ingress proxy, and record the choice. **Do not switch to JWT as the first workaround.**
 
 ## 3. Repository and ownership
 
@@ -309,7 +318,7 @@ Verified source: https://github.com/TuuZzee/portfolio/blob/main/src/styles/globa
 - Public `/api/health/live` stays independent of PostgreSQL. Private `/internal/health/ready` probes PostgreSQL only from API-local loopback and is outside the Next.js rewrite. [ADR-009](adr/ADR-009-private-readiness.md)
 - Serve Swagger UI and OpenAPI JSON only with explicit non-production opt-in. Production rejects `ENABLE_API_DOCS=true`. Health, docs, post, session and error responses use `no-store`.
 - Serve JSON with `nosniff` and `no-referrer`. The body parser limits JSON to 640 KiB and shared schemas bound individual inputs. The API preserves Markdown as text. The reader renders CommonMark to React with raw HTML disabled and an explicit URL policy. Links accept HTTP, HTTPS, and relative paths. Images accept HTTPS and relative paths with browser-side loading and no referrer.
-- Environment variables: `DATABASE_URL`, local-only `TEST_DATABASE_URL`, `SESSION_SECRET`, `PUBLIC_BASE_URL`, `API_INTERNAL_ORIGIN` (web build and server), optional `TRUSTED_PROXY_IP`, `ENABLE_API_DOCS` (non-production), `HOST`, `PORT`, MCP client API origin/token as needed. Add `.env.example` with dummy labels, not real values.
+- Environment variables: `DATABASE_URL`, local-only `TEST_DATABASE_URL`, `SESSION_SECRET`, `PUBLIC_BASE_URL`, `API_INTERNAL_ORIGIN` (web build and server), `WEB_PROXY_SECRET` for Railway or `TRUSTED_PROXY_IP` for a verified fixed peer, `ENABLE_API_DOCS` (non-production), `HOST`, `PORT`, MCP client API origin/token as needed. Use `.env.example` for local defaults.
 - Deploy the separate Web and API images and private PostgreSQL through a reviewed Railway rollout after CI. API runs Drizzle migrations as a pre-deploy command. The production Web ingress checks ambiguous authorization and authenticates the HTTPS assertion before the API handles sessions. [Deployment runbook](deployment-railway.md) · [ADR-010](adr/ADR-010-railway-web-ingress.md)
 
 Reference: https://docs.railway.com/networking/private-networking

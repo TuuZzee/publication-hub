@@ -36,7 +36,7 @@ Next.js rewrites `/api/:path*` to the same path on `API_INTERNAL_ORIGIN`, which 
 
 Generate a signing secret with `node -p "require('node:crypto').randomBytes(32).toString('base64url')"` and set it as `SESSION_SECRET` in the ignored `.env`. Local HTTP on loopback uses `ph.local.sid`. Production requires an HTTPS `PUBLIC_BASE_URL` and uses `__Host-ph.sid` with `Secure`. Both cookies use `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain` attribute, and an eight-hour maximum age. The store uses the API's existing PostgreSQL pool.
 
-For TLS termination, set `TRUSTED_PROXY_IP` to the immediate peer's literal IP only after verifying that ingress strips incoming forwarding headers, sets the HTTPS protocol itself, and prevents a bypass path to Next.js or NestJS. NestJS trusts only the configured socket peer and validates mutation origins against `PUBLIC_BASE_URL`. Local checks exercise HTTPS attributes and proxy decisions with simulated forwarded headers. A real HTTPS browser roundtrip and the deployed network boundary still need verification.
+Railway uses a shared `WEB_PROXY_SECRET` to authenticate the Web HTTPS assertion to API. Leave `TRUSTED_PROXY_IP` unset there. The alternative literal-IP setting requires a known immediate peer that sanitizes forwarding headers and prevents bypass. The API rejects configuring both mechanisms. [Deployment and revalidation](deployment-railway.md)
 
 SSR reads only the configured session cookie, sends it to the fixed API origin without following redirects, and disables caching. The test-only SSR page displays a success or failure message without rendering the cookie or CSRF token. The API fixture has a separate loopback-only entrypoint and requires the dedicated test database. Normal API startup has no fixture controller.
 
@@ -221,7 +221,7 @@ A successful request returns HTTP 201 with a draft and `publishedAt: null`. The 
 
 Run `pnpm api-key:revoke --id "<credential-uuid>"` with the ID from issuance. Revoking an already-revoked ID succeeds without changing its original revocation time. An unknown ID exits with an error. To rotate, issue a replacement, update the consumer, then revoke the prior ID. Expired credentials must be replaced. Machine credentials remain independent when the local administrator is replaced.
 
-M4 will verify production HTTPS and ingress handling. NestJS rejects duplicate Authorization fields it receives and rejects comma-joined values. The current Next.js rewrite forwards only one of two duplicate Authorization fields in an HTTP/1.1 request. Production ingress must reject duplicates before forwarding requests to Next.js.
+Production Web rejects duplicate and comma-joined Authorization fields before the Next.js rewrite can normalize them. NestJS also rejects ambiguous values it receives. See the [hosted acceptance record](deployment-railway.md#verification-status).
 
 ## Manage MCP credentials in the administrator UI
 
