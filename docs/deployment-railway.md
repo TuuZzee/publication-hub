@@ -26,7 +26,7 @@ These observations cover the tested requests. Repeat the [hosted checks](#hosted
 
 [Architecture and request paths](technical-design.md#2-topology-and-request-paths) · [Web ingress trust](adr/ADR-010-railway-web-ingress.md)
 
-Both images build from the repository root with Node 26.14.0 pinned by image digest, pnpm 12.26.0 and a frozen install. The runtime runs as the image’s `node` user with compiled output and production dependencies. The API image contains the Drizzle SQL and journal. The Web build embeds the API's origin without contacting it. A change to the private origin requires a Web rebuild.
+Both images build from the repository root with Node 26.15.1 pinned by image digest, pnpm 12.26.0 and a frozen install. The runtime runs as the image’s `node` user with compiled output and production dependencies. The API image contains the Drizzle SQL and journal. The Web build embeds the API's origin without contacting it. A change to the private origin requires a Web rebuild.
 
 ## Provision a new environment
 

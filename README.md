@@ -8,7 +8,7 @@ The TypeScript workspace pairs Next.js and React with a NestJS/Express REST API,
 
 ## Quick start
 
-Requires Node.js **26.14.0**, pnpm **12.26.0**, and Docker Compose. From the repository root, prepare the local environment. Save the generated value as `SESSION_SECRET` in `.env`. Keep an existing secret if already configured.
+Requires Node.js **26.15.1**, pnpm **12.26.0**, and Docker Compose. From the repository root, prepare the local environment. Save the generated value as `SESSION_SECRET` in `.env`. Keep an existing secret if already configured.
 
 ```sh
 test -e .env || cp .env.example .env
