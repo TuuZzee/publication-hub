@@ -5,10 +5,13 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { ReaderThemeProvider } from "@/components/theme-provider";
 import { LocaleProvider } from "@/i18n/locale-provider";
+import { publicOrigin, sharingMetadata, siteDescription, siteName } from "@/lib/site-metadata";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "Publishing Hub", template: "%s | Publishing Hub" },
+  metadataBase: publicOrigin(),
+  title: { default: siteName, template: "%s | Publishing Hub" },
+  ...sharingMetadata(siteName, siteDescription, "/"),
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
