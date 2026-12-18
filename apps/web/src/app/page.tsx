@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { ReaderLink } from "@/components/reader-link";
 import { connection } from "next/server";
 import {
@@ -10,6 +11,8 @@ import {
 } from "@/components/reader-ui";
 import { lastPage, paginationHref, readPagination } from "@/lib/pagination";
 import { readPublishedPosts } from "@/lib/public-api";
+
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 type Query = Record<string, string | string[] | undefined>;
 

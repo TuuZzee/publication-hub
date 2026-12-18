@@ -1,5 +1,6 @@
 "use client";
 
+import { Spinner } from "@/components/ui/spinner";
 import {
   draftCreationScope,
   maximumCredentialDays,
@@ -329,6 +330,7 @@ export function McpIntegrations({
                 {t("cancel")}
               </Button>
               <Button type="submit" disabled={pending}>
+                {pending && <Spinner className="me-2" />}
                 {t(pending ? "pending" : "create")}
               </Button>
             </div>
@@ -372,6 +374,7 @@ export function McpIntegrations({
               disabled={pending}
               onClick={() => void submit({ action: "revoke", id: dialog.row.id })}
             >
+              {pending && <Spinner className="me-2" />}
               {t(pending ? "pending" : "revoke")}
             </Button>
           </div>

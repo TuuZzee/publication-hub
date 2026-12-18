@@ -1,9 +1,5 @@
-import { ReaderText } from "@/components/reader-ui";
+import { LoadingStatus } from "@/components/loading-status";
 
 export default function Loading() {
-  return (
-    <p role="status">
-      <ReaderText name="loading" />
-    </p>
-  );
+  return <LoadingStatus />;
 }

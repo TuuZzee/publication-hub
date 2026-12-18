@@ -1,5 +1,6 @@
 "use client";
 
+import { Spinner } from "@/components/ui/spinner";
 import type { ApiErrorCode } from "@publication-hub/contracts";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
@@ -97,6 +98,7 @@ export function ReaderFailure({
         disabled={pending}
         onClick={() => startTransition(retry ?? router.refresh)}
       >
+        {pending && <Spinner className="me-2" />}
         {t(pending ? "loading" : "retry")}
       </Button>
     </ReaderNotice>

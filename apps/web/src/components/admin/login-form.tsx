@@ -1,5 +1,6 @@
 "use client";
 
+import { Spinner } from "@/components/ui/spinner";
 import { useTranslations } from "next-intl";
 import { useRef, useState, type SubmitEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -71,6 +72,7 @@ export function LoginForm() {
         </AdminField>
         <div>
           <Button type="submit" disabled={!ready || pending}>
+            {pending && <Spinner className="me-2" />}
             {t(pending ? "pending" : "signIn")}
           </Button>
         </div>

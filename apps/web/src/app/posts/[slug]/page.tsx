@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { MarkdownContent } from "@/components/markdown-content";
 import { AllPostsLink, PublicationDate, ReaderFailure } from "@/components/reader-ui";
+import { sharingMetadata, siteDescription } from "@/lib/site-metadata";
 import { readPublishedPost } from "@/lib/public-api";
 
 type Route = { params: Promise<{ slug: string }> };
@@ -13,7 +14,13 @@ const loadPost = cache(readPublishedPost);
 export async function generateMetadata({ params }: Route): Promise<Metadata> {
   const result = await loadPost((await params).slug);
   if (result.kind !== "ok") return {};
-  return { title: result.data.title, description: result.data.summary ?? undefined };
+  const { title, summary, slug } = result.data;
+  const canonical = `/posts/${slug}`;
+  return {
+    title,
+    alternates: { canonical },
+    ...sharingMetadata(title, summary?.trim() || siteDescription, canonical),
+  };
 }
 
 export default async function PostPage({ params }: Route) {

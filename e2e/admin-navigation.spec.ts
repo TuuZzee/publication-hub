@@ -33,6 +33,7 @@ test("warns before leaving an edited draft, then allows normal navigation after 
     await cancelNavigation(page, () =>
       page.getByRole("link", { name: "All posts" }).click({ noWaitAfter: true }),
     );
+    await expect(page.locator('[data-slot="spinner"]')).toHaveCount(0);
     await cancelNavigation(page, () =>
       page.evaluate(() => {
         requestAnimationFrame(() => location.reload());

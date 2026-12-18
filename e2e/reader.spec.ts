@@ -147,7 +147,12 @@ test("announces pending navigation without shifting the current page", async ({ 
   );
   try {
     await page.getByRole("link", { name: title }).click();
-    await expect(page.getByRole("status")).toHaveText("Loading…");
+    const status = page.getByRole("status");
+    await expect(status).toHaveText("Loading…");
+    const spinner = status.locator('[data-slot="spinner"]');
+    await expect(spinner).toHaveAttribute("aria-hidden", "true");
+    await expect(spinner).toHaveCSS("animation-name", "spin");
+    await expect(status).toContainText("reading glasses");
     await expect(page.getByRole("heading", { name: "Recent posts" })).toBeVisible();
   } finally {
     allowNavigation();
@@ -271,4 +276,34 @@ test.describe("reader without JavaScript", () => {
     await page.getByRole("link", { name: title }).click();
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
   });
+});
+
+test("keeps slow Korean pagination feedback still and within the viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => localStorage.setItem("publishing-hub.locale", "ko"));
+  await page.goto("/?limit=1");
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === "/" && url.searchParams.get("page") === "2",
+    async (route) => {
+      await gate;
+      await route.continue();
+    },
+  );
+  try {
+    await page.getByRole("link", { name: "다음" }).click();
+    const status = page.getByRole("status");
+    await expect(status).toHaveText("불러오는 중…");
+    await expect(status.locator("svg")).toHaveCSS("animation-name", "none");
+    await expect(status).toContainText("돋보기");
+    await expect(status).toBeInViewport({ ratio: 1 });
+  } finally {
+    release();
+  }
+  await expect(page).toHaveURL(/page=2/);
+  await expect(page.getByRole("status")).toHaveCount(0);
 });
