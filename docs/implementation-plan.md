@@ -1,7 +1,7 @@
 # Publishing Hub - MVP Implementation Plan
 
 **Version:** 0.2  
-**Updated:** 2026-12-17
+**Updated:** 2026-12-23
 
 **Status:** M0–M3 complete. [PR-14 deployment and acceptance](deployment-railway.md#verification-status) and [PR-15 release verification](release-security-review.md) are documented. Public release requires owner approval.
 
@@ -233,4 +233,19 @@ Review [hosted checks and recovery](deployment-railway.md#hosted-revalidation) a
 
 ## 10. Deferred follow-up projects
 
-Only after the MVP release: content translations, workflow approvals, scheduling and background jobs, file uploads, search, AI-generated content, multiple organizations, extra roles, remote MCP OAuth, a React Native client, or API versioning. Each should answer a real product/engineering need rather than exist as infrastructure for demonstration.
+Only after the MVP release: content translations, workflow approvals, scheduling and background jobs, file uploads, search, AI-generated content, multiple organizations, extra roles, remote MCP OAuth, a React Native client, or API versioning. The M5 proposal below addresses remote MCP with externally scheduled research. In-app generation and scheduling remain deferred.
+
+## 11. Proposed post-MVP extension - M5
+
+[ADR-011](adr/ADR-011-remote-mcp-and-editorial-automation.md) proposes replacing local stdio after a controlled migration. The [editorial policy](editorial/curiosity-bites/README.md) defines the first use case. Numbers after PR-18 are planning labels. Each exit requires evidence before the next slice begins.
+
+| Iteration | Scope and exit |
+| --- | --- |
+| M5.0 / PR-18 | Review the proposed ADR, threat model, policy and gates. Owner selects the staging approach, provider evaluation and budget. Documentation only. |
+| M5.1 / PR-19 | After decision approval, test Streamable HTTP, ingress and OAuth in isolation. Document the authorized transport and token exception in AGENTS.md and test setup in development guidance. Prove manual discovery, authenticated reads and one secured draft on Go or the eligible workspace. Stop if unsupported. |
+| M5.2 / PR-20 | Add admin-controlled contributor connections, server attribution, immediate revocation and English/Korean integration guidance. Prove no privilege crossover and keep existing clients working. |
+| M5.3 / PR-21 | Package immutable guidelines, implement authorized topic checks, provenance and transactional slot uniqueness. Test concurrent calls, uncertain outcomes and backward compatibility. |
+| M5.4 / PR-22 | Revalidate hosted security and recovery, update the Railway runbook and request permission for a real scheduled pilot. Test multiple runs, approvals, refresh and reauthentication. Track usage and human editorial review. |
+| M5.5 / PR-23 | Only after the [cutover gates](adr/ADR-011-remote-mcp-and-editorial-automation.md#release-and-cutover-gates) pass, retire stdio, dedicated setup scripts, host configuration and obsolete tests. Update AGENTS.md, README, development and portfolio instructions. Preserve shared logic, justified REST clients, credential transition and rollback guidance. |
+
+If writes pause for approval, record the limitation and test the authorized workspace fallback without overlapping tasks. Retain stdio until unattended operation is proven and the owner approves retirement.

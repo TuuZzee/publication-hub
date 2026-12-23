@@ -1,7 +1,7 @@
 # Publishing Hub - Technical Design
 
 **Version:** 0.2 (decision baseline)  
-**Updated:** 2026-12-17
+**Updated:** 2026-12-23
 
 **Source requirements:** `docs/PRD.md`  
 **Repository:** `publication-hub`  
@@ -255,6 +255,12 @@ Verified source: https://github.com/TuuZzee/portfolio/blob/main/src/styles/globa
 - The SDK serves stdio only. The REST client rejects redirects, bounds time and response size, and asks the caller to verify the slug after an uncertain write. It has no database or administrator session access.
 - API credentials must not grant admin session access, and `POST /api/integrations/drafts` calls the same PostsService used by the browser admin create workflow.
 - Write integration tests for handshake, positive reads, denied draft access, draft creation, revoked key and inability to publish/unpublish.
+
+### Proposed post-MVP extension — M5
+
+[ADR-011](adr/ADR-011-remote-mcp-and-editorial-automation.md) proposes Streamable HTTP at `/api/mcp` behind Web with OAuth validated by NestJS. It describes the provider evaluation, connection permissions, immutable policy attribution, atomic slot reservation and hosted acceptance tests. The adapter would reuse domain services without granting browser or database access to clients.
+
+The deployed stdio and REST paths above remain authoritative during evaluation. Retirement depends on the [M5 gates](implementation-plan.md#11-proposed-post-mvp-extension---m5). No remote endpoint or OAuth dependency is introduced by the design.
 
 ## 12. Caching, reliability, and operations
 
