@@ -109,3 +109,4 @@ export {
 } from "./posts.js";
 
 export * from "./credentials.js";
+export { publishedTools, safeMcpInput, PublishedPostListSchema } from "./mcp.js";
