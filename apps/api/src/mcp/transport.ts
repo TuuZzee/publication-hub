@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { pipeline } from "node:stream/promises";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import type { Request, RequestHandler, Response } from "express";
@@ -9,6 +10,23 @@ import { discovery, endpoint, readScope, writeScope, type Probe } from "./probe.
 import { probeServer } from "./tools.ts";
 
 const revision = "2026-07-28";
+const versionDate = z.iso.date();
+const nameFields = new Map([
+  ["tools/call", "name"],
+  ["prompts/get", "name"],
+  ["resources/read", "uri"],
+  ["tasks/get", "taskId"],
+  ["tasks/update", "taskId"],
+  ["tasks/cancel", "taskId"],
+]);
+
+function matchesName(header: string | string[] | undefined, value: unknown) {
+  if (typeof header !== "string" || typeof value !== "string") return false;
+  if (header.startsWith("=?base64?") && header.endsWith("?="))
+    return header === "=?base64?" + Buffer.from(value).toString("base64") + "?=";
+  return header === value;
+}
+
 const bodyLimit = 640 * 1024;
 const methods = new Set([
   "server/discover",
@@ -91,11 +109,13 @@ export function probeTransport(probe: Probe, secret: string, posts: PostsService
     const challenge = (status: number, scope: string) => {
       res.set(
         "WWW-Authenticate",
-        `Bearer resource_metadata="${probe.origin}${discovery}", scope="${scope}"`,
+        `Bearer ${status === 403 ? 'error="insufficient_scope", ' : ""}resource_metadata="${probe.origin}${discovery}", scope="${scope}"`,
       );
       reject(res, status);
     };
-    if (typeof access === "number") return challenge(access, readScope);
+    if (access === 403) return reject(res, 403);
+    if (access === 401) return challenge(401, readScope);
+    if (access === "insufficient_scope") return challenge(403, readScope);
     if (
       req.headers["content-encoding"] ||
       !/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(req.headers["content-type"] ?? "")
@@ -112,34 +132,87 @@ export function probeTransport(probe: Probe, secret: string, posts: PostsService
     }
     if (body === undefined) return reject(res, 413);
     if (Date.now() >= access.expires) return challenge(401, readScope);
-    if (!bounded(body) || body?.jsonrpc !== "2.0" || !methods.has(body.method))
+    if (
+      !bounded(body) ||
+      body?.jsonrpc !== "2.0" ||
+      typeof body.method !== "string" ||
+      !body.method
+    )
       return reject(res, 400);
-    const call = body.method === "tools/call";
-    const name = call ? body.params?.name : undefined;
+    const notification = body.method === "notifications/cancelled";
     if (
-      req.headers["mcp-protocol-version"] !== revision ||
-      body.params?._meta?.["io.modelcontextprotocol/protocolVersion"] !== revision ||
-      req.headers["mcp-method"] !== body.method ||
-      req.headers["mcp-name"] !== name
-    ) {
-      res
-        .status(400)
-        .json({ jsonrpc: "2.0", id: null, error: { code: -32020, message: "HeaderMismatch" } });
-      return;
-    }
-    const args = body.params?.arguments;
-    if (
-      body.method === "notifications/cancelled"
+      notification
         ? body.id !== undefined
         : typeof body.id !== "string" && !Number.isSafeInteger(body.id)
     )
       return reject(res, 400);
-    if (call && args !== undefined && (!args || typeof args !== "object" || Array.isArray(args)))
-      return reject(res, 400);
+
+    const requested = body.params?._meta?.["io.modelcontextprotocol/protocolVersion"];
+    const header = req.headers["mcp-protocol-version"];
+    const evidence = res.locals.probe;
+    const id = body.id ?? null;
+    function unsupported(version: unknown) {
+      const date = versionDate.safeParse(version);
+      if (date.success) evidence.revision = date.data;
+      res.status(400).json({
+        jsonrpc: "2.0",
+        id,
+        error: {
+          code: -32022,
+          message: "Unsupported protocol version",
+          data: { supported: [revision], ...(date.success && { requested: date.data }) },
+        },
+      });
+    }
+    if (body.method === "initialize" && requested === undefined && header !== revision) {
+      evidence.negotiation = "legacy";
+      return unsupported(body.params?.protocolVersion);
+    }
+
+    const call = body.method === "tools/call";
+    const name = call ? body.params?.name : undefined;
+    const field = nameFields.get(body.method);
+    const mirror = req.headers["mcp-name"];
+    const missing = !header || !requested || !req.headers["mcp-method"] || (field && !mirror);
+    if (
+      missing ||
+      header !== requested ||
+      req.headers["mcp-method"] !== body.method ||
+      (field ? !matchesName(mirror, body.params?.[field]) : mirror !== undefined) ||
+      !versionDate.safeParse(requested).success
+    ) {
+      evidence.negotiation = missing ? "missing" : "mismatch";
+      res.status(400).json({
+        jsonrpc: "2.0",
+        id,
+        error: { code: -32020, message: "HeaderMismatch" },
+      });
+      return;
+    }
+    if (requested !== revision) {
+      evidence.negotiation = "unsupported";
+      return unsupported(requested);
+    }
+    evidence.revision = revision;
+    evidence.negotiation = "supported";
+    if (!methods.has(body.method)) {
+      res.status(404).json({
+        jsonrpc: "2.0",
+        id: body.id,
+        error: { code: -32601, message: "Method not found" },
+      });
+      return;
+    }
     if (call && !["list_posts", "get_post", "create_draft"].includes(name)) return reject(res, 403);
-    res.locals.probe = { revision, operation: name ?? body.method };
+    evidence.operation = name ?? body.method;
+    const args = body.params?.arguments;
+    if (call && args !== undefined && (!args || typeof args !== "object" || Array.isArray(args))) {
+      evidence.result = "input_rejected";
+      return reject(res, 400);
+    }
     if (name === "create_draft") {
-      if (!access.write) return challenge(403, writeScope);
+      if (probe.mode !== "manual" && probe.mode !== "scheduled") return reject(res, 403);
+      if (!access.write) return challenge(403, readScope + " " + writeScope);
       if (++attempts > 6) {
         res.set("Retry-After", String(Math.max(1, Math.ceil((probe.expires - Date.now()) / 1000))));
         return reject(res, 429);
@@ -158,8 +231,12 @@ export function probeTransport(probe: Probe, secret: string, posts: PostsService
       const value = req.headers[key];
       if (typeof value === "string") headers.set(key, value);
     }
+    if (call) evidence.result = "unknown";
     const handler = createMcpHandler(
-      () => probeServer(posts, probe, access.write, requestIdFor(res), signal),
+      () =>
+        probeServer(posts, probe, access.write, requestIdFor(res), signal, (result) => {
+          evidence.result = result;
+        }),
       {
         legacy: "reject",
         logger: {},

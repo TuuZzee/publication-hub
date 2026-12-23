@@ -49,6 +49,7 @@ export function createVerifier(probe: Probe) {
         !payload.sub ||
         !payload.client_id ||
         payload.sub === payload.client_id ||
+        payload.sub_profile === "ai_agent" ||
         payload.nonce !== undefined ||
         (payload.token_use !== undefined && payload.token_use !== "access")
       )
@@ -60,13 +61,20 @@ export function createVerifier(probe: Probe) {
       )
         return 403;
       const scopes = new Set(payload.scope.split(" "));
-      if (!scopes.has(readScope)) return 403;
       // Deny-only bootstrap. Never overwrite a previous observation or auto-enrol.
       if (probe.mode === "identify") {
-        if (probe.capture) await writeFile(probe.capture, payload.sid, { flag: "wx", mode: 0o600 });
+        if (probe.capture && scopes.has(readScope)) {
+          try {
+            await writeFile(probe.capture, payload.sid, { flag: "wx", mode: 0o600 });
+          } catch {
+            // A failed or repeated observation cannot authorize a client.
+            return 403;
+          }
+        }
         return 403;
       }
       if (payload.sid !== probe.consent) return 403;
+      if (!scopes.has(readScope)) return "insufficient_scope" as const;
       return {
         expires: payload.exp! * 1000,
         write: probe.mode !== "read" && scopes.has(writeScope),

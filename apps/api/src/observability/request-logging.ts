@@ -33,7 +33,9 @@ export const logRequest: RequestHandler = (request, response, next) => {
       client: client ?? "unknown",
       method: request.method,
       route: response.locals?.probe ? "/api/mcp" : routeTemplate(request),
-      ...(response.locals?.probe && { mcp: response.locals.probe }),
+      ...(response.locals?.probe && {
+        mcp: { ...response.locals.probe, ...(interrupted && { result: "interrupted" }) },
+      }),
       status,
       durationMs: Math.round((performance.now() - started) * 100) / 100,
       outcome: interrupted || (status !== null && status >= 400) ? "failure" : "success",

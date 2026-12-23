@@ -150,6 +150,7 @@ function post(
   params: Record<string, unknown> = {},
   extra: Record<string, string> = {},
   bearer = token,
+  signal?: AbortSignal,
 ) {
   const headers = {
     ...tls,
@@ -164,6 +165,7 @@ function post(
   return rawFetch(base + "/api/mcp", {
     method: "POST",
     headers,
+    signal,
     body: JSON.stringify({
       jsonrpc: "2.0",
       ...(method.startsWith("notifications/") ? {} : { id: 1 }),
@@ -304,6 +306,242 @@ it("rejects notification writes and oversized input at the private adapter", asy
   expect((await direct("x".repeat(640 * 1024 + 1))).status).toBe(413);
 });
 
+it("returns sanitized negotiation errors through Web before dispatch", async () => {
+  await stop();
+  await start("manual");
+  const log = vi.spyOn(Logger.prototype, "log");
+  const dispatch = vi.spyOn(api.get(PostsService), "createDraft");
+  const versionKey = "io.modelcontextprotocol/protocolVersion";
+  const other = "2099-01-01";
+  const params = { name: "create_draft", arguments: { fixture: "manual" } };
+  const unsupported = { supported: [rev], requested: other };
+  const mismatch = { code: -32020, message: "HeaderMismatch" };
+  async function check(response: Response, status: number, error: object, negotiation: string) {
+    expect(response.status).toBe(status);
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(await response.json()).toEqual({ jsonrpc: "2.0", id: 1, error });
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        requestId: response.headers.get("x-request-id"),
+        mcp: expect.objectContaining({ negotiation }),
+      }),
+    );
+  }
+  try {
+    const headers = new Headers({
+      ...tls,
+      authorization: "Bearer " + token,
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      "mcp-method": "tools/call",
+      "mcp-protocol-version": rev,
+      "mcp-name": params.name,
+    });
+    for (const field of ["mcp-name", "mcp-method", "mcp-protocol-version"]) {
+      const incomplete = new Headers(headers);
+      incomplete.delete(field);
+      await check(
+        await rawFetch(base + "/api/mcp", {
+          method: "POST",
+          headers: incomplete,
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "tools/call",
+            params: { ...params, _meta: meta },
+          }),
+        }),
+        400,
+        mismatch,
+        "missing",
+      );
+    }
+    await check(await post("tools/call", { ...params, _meta: {} }), 400, mismatch, "missing");
+    await check(
+      await post("tools/call", params, { "mcp-protocol-version": other }),
+      400,
+      mismatch,
+      "mismatch",
+    );
+    await check(
+      await post("tools/call", params, { "mcp-name": "wrong" }),
+      400,
+      mismatch,
+      "mismatch",
+    );
+    await check(
+      await post(
+        "tools/call",
+        { ...params, _meta: { ...meta, [versionKey]: other } },
+        { "mcp-protocol-version": other },
+      ),
+      400,
+      { code: -32022, message: "Unsupported protocol version", data: unsupported },
+      "unsupported",
+    );
+    await check(
+      await post("private-rpc-sentinel"),
+      404,
+      { code: -32601, message: "Method not found" },
+      "supported",
+    );
+    await check(
+      await post(
+        "initialize",
+        { protocolVersion: "2025-11-25", _meta: undefined },
+        { "mcp-protocol-version": "2025-11-25" },
+      ),
+      400,
+      {
+        code: -32022,
+        message: "Unsupported protocol version",
+        data: { supported: [rev], requested: "2025-11-25" },
+      },
+      "legacy",
+    );
+    expect((await post("tools/call", { name: "publish" })).status).toBe(403);
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({ mcp: { revision: other, negotiation: "unsupported" } }),
+    );
+    await check(
+      await post(
+        "tools/list",
+        { _meta: { ...meta, [versionKey]: "private-date-sentinel" } },
+        { "mcp-protocol-version": "private-date-sentinel" },
+      ),
+      400,
+      mismatch,
+      "mismatch",
+    );
+    expect(JSON.stringify(log.mock.calls)).not.toContain("private-date-sentinel");
+    expect(JSON.stringify(log.mock.calls)).not.toContain("private-rpc-sentinel");
+    expect(dispatch).not.toHaveBeenCalled();
+  } finally {
+    log.mockRestore();
+    dispatch.mockRestore();
+  }
+});
+
+it("separates missing grants from local denial and excludes agent tokens", async () => {
+  await stop();
+  await start("manual");
+  const before = await database.db.select().from(posts);
+  const reader = await sign({ scope: "posts:read" });
+  const list = (bearer: string) => post("tools/list", {}, {}, bearer);
+  const write = (bearer: string) =>
+    post("tools/call", { name: "create_draft", arguments: { fixture: "manual" } }, {}, bearer);
+  expect(await (await list(reader)).text()).not.toContain("create_draft");
+  expect(await (await list(token)).text()).toContain("create_draft");
+  for (const [response, scope] of [
+    [await list(await sign({ scope: "openid" })), "posts:read"],
+    [await write(reader), "posts:read posts:draft:create"],
+  ] as const) {
+    expect(response.status).toBe(403);
+    const challenge = response.headers.get("www-authenticate");
+    expect(challenge).toContain('error="insufficient_scope"');
+    expect(challenge).toContain('scope="' + scope + '"');
+    expect(challenge).toContain(origin + "/.well-known/oauth-protected-resource/api/mcp");
+  }
+  const agent = await sign({ sub_profile: "ai_agent" });
+  expect((await list(agent)).status).toBe(401);
+  expect((await write(agent)).status).toBe(401);
+  const changed = await write(await sign({ sid: "changed", scope: "openid" }));
+  await stop();
+  await start("read");
+  for (const denied of [changed, await write(token), await write(reader)]) {
+    expect(denied.status).toBe(403);
+    expect(denied.headers.has("www-authenticate")).toBe(false);
+  }
+  expect(await (await list(token)).text()).not.toContain("create_draft");
+  expect(await database.db.select().from(posts)).toEqual(before);
+  await stop();
+  await start("manual");
+});
+
+it("records the actual tool result separately from a successful HTTP stream", async () => {
+  await stop();
+  await start("read");
+  const service = api.get(PostsService);
+  const slug = "private-log-test";
+  await service.seedSample({ slug, title: "Test", body: "private-content-sentinel" }, true);
+  const logs = vi.spyOn(Logger.prototype, "log");
+  async function read(args: Record<string, unknown>, result: string) {
+    const response = await post("tools/call", { name: "get_post", arguments: args });
+    expect(response.status).toBe(200);
+    const stream = await response.text();
+    if (result === "success") expect(stream).toContain("private-content-sentinel");
+    else expect(stream).toContain('"isError":true');
+    expect(logs).toHaveBeenCalledWith(
+      expect.objectContaining({
+        requestId: response.headers.get("x-request-id"),
+        status: 200,
+        outcome: "success",
+        mcp: { revision: rev, negotiation: "supported", operation: "get_post", result },
+      }),
+    );
+  }
+  try {
+    await read({ slug }, "success");
+    const article = await service.getPublishedBySlug(slug);
+    await service.unpublishPost(String(article.id), String(article.updatedAt));
+    await read({ slug }, "tool_error");
+    await read({ slug: "private-invalid!" }, "input_rejected");
+    const recorded = JSON.stringify(logs.mock.calls);
+    for (const value of [
+      token,
+      slug,
+      "private-content-sentinel",
+      "private-invalid!",
+      env.PH_PROBE_SUBJECT,
+      env.PH_PROBE_CONSENT,
+    ])
+      expect(recorded).not.toContain(value);
+  } finally {
+    logs.mockRestore();
+  }
+});
+
+it("records interruption when the Web client disconnects during a pending read", async () => {
+  const logs = vi.spyOn(Logger.prototype, "log");
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const service = api.get(PostsService);
+  const read = vi.spyOn(service, "getPublishedBySlug").mockImplementationOnce(async () => {
+    await pending;
+    throw new Error("private-error-sentinel");
+  });
+  const controller = new AbortController();
+  try {
+    const response = post(
+      "tools/call",
+      { name: "get_post", arguments: { slug: "private-slug" } },
+      {},
+      token,
+      controller.signal,
+    ).catch(() => undefined);
+    await vi.waitFor(() => expect(read).toHaveBeenCalled());
+    controller.abort();
+    await response;
+    await vi.waitFor(() =>
+      expect(logs).toHaveBeenCalledWith(
+        expect.objectContaining({
+          requestId: expect.any(String),
+          interrupted: true,
+          outcome: "failure",
+          mcp: expect.objectContaining({ operation: "get_post", result: "interrupted" }),
+        }),
+      ),
+    );
+    expect(JSON.stringify(logs.mock.calls)).not.toContain("private-slug");
+  } finally {
+    release();
+    read.mockRestore();
+    logs.mockRestore();
+  }
+});
+
 it("prevents substitution and reconciles concurrent and uncertain writes across restarts", async () => {
   await stop();
   await start("manual");
@@ -397,11 +635,12 @@ it("observes only a verified consent in deny-only mode without granting first-be
       ),
     );
     expect(await observe("Bearer " + (await sign({ sub: "other" })))).toBe(403);
+    expect(await observe("Bearer " + (await sign({ sub_profile: "ai_agent" })))).toBe(401);
     await expect(stat(file)).rejects.toMatchObject({ code: "ENOENT" });
     expect(await observe("Bearer " + token)).toBe(403);
     expect((await stat(file)).mode & 0o777).toBe(0o600);
     expect(await readFile(file, "utf8")).toBe(env.PH_PROBE_CONSENT);
-    expect(await observe("Bearer " + (await sign({ sid: "other" })))).toBe(401);
+    expect(await observe("Bearer " + (await sign({ sid: "other" })))).toBe(403);
     expect(await readFile(file, "utf8")).toBe(env.PH_PROBE_CONSENT);
   } finally {
     await rm(dir, { recursive: true, force: true });
