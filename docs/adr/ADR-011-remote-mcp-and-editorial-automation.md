@@ -1,7 +1,16 @@
 # ADR-011 - Remote MCP and editorial automation
 
-**Status:** Proposed  
+**Status:** Accepted for the isolated PR-19 transport only. Provider, host, production operation and stdio retirement remain conditional.
+
 **Date:** 2026-12-23
+
+## Accepted implementation boundary
+
+The [operator runbook](../remote-mcp-probe.md) defines the isolated profile and outstanding evidence. Ordinary launches reject probe settings. Only the test launchers bind the two loopback listeners. Web reuses production ingress checks with an exact-path streaming proxy because the general Next rewrite would also expose other routes and cannot enforce these header, stream and cancellation limits. NestJS authorizes before dispatch to PostsService. No deployed route or configuration switch enables this probe.
+
+SDK 2.5.0 handles stateless 2026-07-28 discovery and JSON responses, SSE tool calls and empty notification responses. The API checks mirrored metadata before dispatch. The temporary authorization model permits one exact WorkOS staging binding per window. Deny-only identification records just a verified consent ID for operator review. Writes select one immutable manual or scheduled fixture. Process-local budgets reset on restart, PostgreSQL slug uniqueness persists. Synthetic tests establish neither provider compatibility nor unattended execution.
+
+The remaining design describes the target and later gates. Durable contributor controls belong to PR-20 and editorial policy, provenance and production slot uniqueness to PR-21.
 
 ## Context
 
@@ -22,9 +31,9 @@ Prefer a thin Streamable HTTP adapter in the private NestJS API. The only public
 | Adapter in NestJS behind Web (preferred) | Reuse the API's policy checks, transaction boundary and services directly. No extra hop, service, public port or internal credential. Bound parser and stream costs because they compete with REST. |
 | Private MCP service behind Web | Isolates transport load but adds a Railway service, cold start and authenticated delegation boundary. It would need a reviewed audience-bound exchange with NestJS, which still authorizes each operation. It would have no database access and could use neither forwarded user tokens nor an all-powerful REST key. Reconsider only if measured isolation needs justify it. |
 
-The [installed server and test client](../../apps/mcp/package.json) are 2.5.0 with Zod 4.6.7. The [stdio tests](../../apps/mcp/test/stdio.test.ts) cover 2025-11-25 initialization and 2026-07-28 discovery. They establish no HTTP compatibility. The installed server declarations expose `createMcpHandler`, a Fetch request/response interface, per-request transport and automatic JSON/SSE selection. Prototype a fresh server per exchange. Extract reusable tool schemas, safe result mapping and descriptions from the [current server](../../apps/mcp/src/server.ts). Inject authorized service operations in NestJS and keep the stdio REST adapter. No private HTTP loop back to the public endpoint.
+The [installed server and test client](../../apps/mcp/package.json) are 2.5.0 with Zod 4.6.7. The [stdio tests](../../apps/mcp/test/stdio.test.ts) cover 2025-11-25 initialization and 2026-07-28 discovery. They establish no HTTP compatibility. The installed server declarations expose `createMcpHandler`, a Fetch request/response interface, per-request transport and automatic JSON/SSE selection. The probe creates a fresh server per exchange. Share reusable tool schemas, safe result mapping and descriptions from the [current server](../../apps/mcp/src/server.ts). Inject authorized service operations in NestJS and keep the stdio REST adapter. No private HTTP loop back to the public endpoint.
 
-Target 2026-07-28 with stateless POST, no subscriptions or persistent session. Start with legacy fallback disabled. Capture the actual host protocol revision in staging. If it needs an older stateless handshake, review and test that profile separately with identical protections before enabling it. Never downgrade on malformed modern messages.
+Use 2026-07-28 with stateless POST, no subscriptions or persistent session. Start with legacy fallback disabled. Capture the actual host protocol revision in staging. If it needs an older stateless handshake, review and test that profile separately with identical protections before enabling it. Never downgrade on malformed modern messages.
 
 ### Ingress and discovery
 

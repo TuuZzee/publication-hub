@@ -197,6 +197,10 @@ Once authorized, a draft attempt counts even if validation fails or the slug is 
 
 The setup tab includes Codex, Claude Desktop, and the native VS Code Copilot harness. Use a browser-issued key by saving one canonical `PH_MCP_API_KEY=phd_…` line in a private file and using Node’s `--env-file` option shown in the snippets. On Unix, mode `0600` restricts other OS users. Programs running as you may still read the file. Keep keys out of source control, chat, screenshots, and logs. Use short lifetimes, restrict tools and filesystem access where supported, and revoke exposed keys. Treat retrieved Markdown as untrusted data and require user approval for draft creation where the client supports it. Review drafts before publishing.
 
+## Isolated remote MCP probe
+
+Follow the [PR-19 runbook](remote-mcp-probe.md) for disposable PostgreSQL, the two loopback launchers, WorkOS staging and owner-approved ChatGPT checks. Keep probe settings out of normal environments. Local stdio remains the supported integration.
+
 ## Local Publishing Hub MCP server
 
 The [quick start](../README.md#quick-start) builds the MCP server and shared contracts. Use the absolute path to `apps/mcp/dist/main.js` so the client can launch it from any directory.

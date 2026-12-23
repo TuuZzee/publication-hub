@@ -6,7 +6,8 @@ import next from "next";
 
 const directory = fileURLToPath(new URL("../", import.meta.url));
 
-export function createIngress(handle, secret, clock = Date.now) {
+export function createIngress(handle, secret, clock = Date.now, isolatedProbe = false) {
+  if (isolatedProbe && process.env.NODE_ENV === "production") throw new Error("Probe disabled.");
   const budgets = new Map([
     ["/api/auth/login", { limit: 30, start: 0, count: 0 }],
     ["/api/integrations/drafts", { limit: 60, start: 0, count: 0 }],
@@ -36,6 +37,11 @@ export function createIngress(handle, secret, clock = Date.now) {
       return;
     }
 
+    const remote = path === "/api/mcp" || path === "/.well-known/oauth-protected-resource/api/mcp";
+    if ((remote && !isolatedProbe) || (isolatedProbe && (!remote || request.url !== path))) {
+      reject(response, 404, "NOT_FOUND", "Not found");
+      return;
+    }
     const headers = request.headersDistinct;
     const authorization = headers.authorization ?? [];
     if (authorization.length > 1 || authorization[0]?.includes(",")) {
@@ -90,7 +96,13 @@ export function createIngress(handle, secret, clock = Date.now) {
   };
 }
 
+export function rejectProbeSettings(env) {
+  if (Object.keys(env).some((key) => key.startsWith("PH_PROBE_")))
+    throw new Error("Invalid production Web configuration.");
+}
+
 async function start() {
+  rejectProbeSettings(process.env);
   const secret = process.env.WEB_PROXY_SECRET ?? "";
   const api = URL.parse(process.env.API_INTERNAL_ORIGIN ?? "");
   const publicOrigin = URL.parse(process.env.PUBLIC_BASE_URL ?? "");

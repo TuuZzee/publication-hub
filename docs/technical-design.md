@@ -260,7 +260,7 @@ Verified source: https://github.com/TuuZzee/portfolio/blob/main/src/styles/globa
 
 [ADR-011](adr/ADR-011-remote-mcp-and-editorial-automation.md) proposes Streamable HTTP at `/api/mcp` behind Web with OAuth validated by NestJS. It describes the provider evaluation, connection permissions, immutable policy attribution, atomic slot reservation and hosted acceptance tests. The adapter would reuse domain services without granting browser or database access to clients.
 
-The deployed stdio and REST paths above remain authoritative during evaluation. Retirement depends on the [M5 gates](implementation-plan.md#11-proposed-post-mvp-extension---m5). No remote endpoint or OAuth dependency is introduced by the design.
+The deployed stdio and REST paths above remain authoritative during evaluation. Retirement depends on the [M5 gates](implementation-plan.md#11-proposed-post-mvp-extension---m5). The [isolated PR-19 probe](remote-mcp-probe.md) verifies external access tokens only on test listeners. Production has no remote MCP endpoint.
 
 ## 12. Caching, reliability, and operations
 

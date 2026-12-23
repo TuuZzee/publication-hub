@@ -1,21 +1,17 @@
 import {
   ApiErrorResponseSchema,
   DraftPostSchema,
-  PostListSchema,
+  PublishedPostListSchema,
   PublishedPostSchema,
   REQUEST_CLIENT_HEADER,
   type CreateDraft,
   type Pagination,
 } from "@publication-hub/contracts";
-import { z, type ZodType } from "zod";
+import type { ZodType } from "zod";
 import type { McpConfig } from "./config.js";
 import { McpToolError } from "./errors.js";
 
 const responseLimit = 1024 * 1024;
-
-export const PublishedPostListSchema = PostListSchema.extend({
-  data: z.array(PublishedPostSchema.omit({ body: true })),
-});
 
 async function readJson(response: Response): Promise<unknown> {
   const body = response.body;

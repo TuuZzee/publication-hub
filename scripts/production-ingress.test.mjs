@@ -129,3 +129,125 @@ test("production ingress strips caller forwarding and bounds write routes indepe
   assert.deepEqual(await (await fetch(origin + "/health/live")).json(), { status: "ok" });
   assert.equal(forwarded, 92);
 });
+
+test("production rejects probe settings and blocks MCP before Next rewrites", async (t) => {
+  const { rejectProbeSettings } = await import("../apps/web/scripts/production.mjs");
+  assert.throws(() => rejectProbeSettings({ PH_PROBE_MODE: "off" }));
+  assert.throws(() => rejectProbeSettings({ PH_PROBE_ISSUER: "https://staging.example.test" }));
+  const server = createServer(createIngress(async () => assert.fail("Unexpected rewrite"), secret));
+  const base = await listen(t, server);
+  for (const path of [
+    "/api/mcp",
+    "/api/%6dcp",
+    "/API/MCP/",
+    "/.well-known/oauth-protected-resource/api/mcp",
+  ]) {
+    assert.equal((await fetch(base + path, { headers: tls })).status, 404);
+  }
+});
+
+const tls = { "x-forwarded-proto": "https" };
+async function listen(t, server) {
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  return "http://127.0.0.1:" + server.address().port;
+}
+async function isolated(t, handler) {
+  const { createProbeIngress } = await import("../apps/web/scripts/mcp-probe.mjs");
+  const upstream = createServer(handler);
+  await listen(t, upstream);
+  const env = {
+    NODE_ENV: "test",
+    PH_PROBE_ISSUER: "https://fixture.authkit.app",
+    PUBLIC_BASE_URL: "https://fixture.test",
+    WEB_PROXY_SECRET: secret,
+    PH_PROBE_UNTIL: new Date(Date.now() + 600000).toISOString(),
+  };
+  assert.throws(() => createProbeIngress({ ...env, NODE_ENV: "production" }));
+  return (
+    (await listen(t, createServer(createProbeIngress(env, upstream.address().port)))) + "/api/mcp"
+  );
+}
+
+test("probe bounds chunked input, rejects duplicate fields and separates the ingress budget", async (t) => {
+  const url = await isolated(t, (_req, res) => res.on("error", () => {}));
+  for (const field of ["authorization", "mcp-method", "mcp-name", "origin"]) {
+    const status = await new Promise((resolve, reject) => {
+      const outgoing = request(
+        url,
+        { method: "POST", headers: { ...tls, [field]: ["one", "two"] } },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode);
+        },
+      );
+      outgoing.on("error", reject).end();
+    });
+    assert.equal(status, 400);
+  }
+  const large = await new Promise((resolve, reject) => {
+    const outgoing = request(url, { method: "POST", headers: tls }, (res) => {
+      res.resume();
+      resolve(res.statusCode);
+    });
+    outgoing.on("error", reject);
+    outgoing.write(Buffer.alloc(640 * 1024));
+    outgoing.end("x");
+  });
+  assert.equal(large, 413);
+});
+
+test("the independent probe budget includes public metadata", async (t) => {
+  const url = await isolated(t, () => assert.fail("metadata forwarded"));
+  const metadata = url.replace("/api/mcp", "/.well-known/oauth-protected-resource/api/mcp");
+  for (let i = 0; i < 60; i++) assert.equal((await fetch(metadata, { headers: tls })).status, 200);
+  const limited = await fetch(metadata, { headers: tls });
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get("retry-after"), "60");
+});
+
+test("probe streams immediately, strips cookies and closes upstream on disconnect", async (t) => {
+  const closed = Promise.withResolvers();
+  const url = await isolated(t, (req, res) => {
+    assert.equal(req.headers.cookie, undefined);
+    assert.equal(req.headers["x-forwarded-host"], undefined);
+    assert.equal(req.headers["x-ph-web-proxy"], secret);
+    assert.equal(req.headers.authorization, "Bearer synthetic");
+    res.once("close", closed.resolve);
+    res.writeHead(200, { "Content-Type": "text/event-stream", "Set-Cookie": "fixture=x" });
+    res.write("data: first\n\n");
+  });
+  const streams = [];
+  for (let i = 0; i < 4; i++) {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        ...tls,
+        authorization: "Bearer synthetic",
+        cookie: "private=x",
+        "x-forwarded-host": "invalid",
+        "x-ph-web-proxy": "invalid",
+      },
+    });
+    assert.equal(res.headers.has("set-cookie"), false);
+    const reader = res.body.getReader();
+    assert.equal(new TextDecoder().decode((await reader.read()).value), "data: first\n\n");
+    streams.push(reader);
+  }
+  assert.equal((await fetch(url, { headers: tls, method: "POST" })).status, 429);
+  await Promise.all(streams.map((reader) => reader.cancel()));
+  await closed.promise;
+});
+
+test("probe times out a stalled private upstream without retry", { timeout: 15000 }, async (t) => {
+  let calls = 0;
+  const url = await isolated(t, () => {
+    calls++;
+  });
+  const response = await fetch(url, { method: "POST", headers: tls });
+  assert.equal(response.status, 504);
+  assert.equal(calls, 1);
+});
