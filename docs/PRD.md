@@ -1,7 +1,7 @@
 # Publishing Hub - Product Requirements Document
 
 **Version:** 0.2 (accepted MVP baseline)  
-**Updated:** 2026-12-17
+**Updated:** 2026-12-23
 
 **Repository:** `publication-hub`
 
@@ -153,6 +153,12 @@ The public Web origin serves `/api/*`. Database readiness stays on API loopback.
 ## 9. Future backlog (not part of MVP)
 
 Multi-tenancy; role/approval workflows; scheduling; media uploads; comments; notifications; search; AI article generation; article translation/localization; revisions/rollback; public users; React Native/desktop clients; remote MCP/OAuth; event-driven processing; queues and caches. Each future feature requires a real use case and scoped ADR/implementation plan.
+
+### Proposed post-MVP extension — M5
+
+An external ChatGPT task could research [Curiosity Bites](editorial/curiosity-bites/README.md) and submit one unpublished article per scheduled slot. A named contributor could read published posts, retrieve approved guidelines and check narrowly authorized topic coverage. Only the administrator manages connections, reviews private drafts and publishes. Research, generation and scheduling stay outside Publishing Hub.
+
+The [M5 plan](implementation-plan.md#11-proposed-post-mvp-extension---m5) depends on demonstrated access, approvals, renewal and duplicate prevention. F08 remains the supported integration until the owner accepts the [cutover gates](adr/ADR-011-remote-mcp-and-editorial-automation.md#release-and-cutover-gates).
 
 ## 10. Scope and decisions
 
